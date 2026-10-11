@@ -1,0 +1,57 @@
+<resources>
+
+    <!-- App -->
+    <string name="app_name">Lazada</string>
+
+    <!-- Search -->
+    <string name="search_hint">Search...</string>
+
+    <!-- Categories -->
+    <string name="category_lazmall">LazMall</string>
+    <string name="category_everyday">Everyday</string>
+    <string name="category_coins">Coins</string>
+    <string name="category_grocery">Grocery</string>
+    <string name="category_topup_bill">TopUp, Bill &amp; Games</string>
+
+    <string name="category_free_shipping">Free Shipping</string>
+    <string name="category_daily">Daily</string>
+    <string name="category_taobao">Taobao</string>
+    <string name="category_voucher">Voucher</string>
+    <string name="category_durian_hunt">Durian Hunt</string>
+
+    <!-- Banner -->
+    <string name="daily_deals">DAILY LAZAT DEALS FOR YOU</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_categories">Categories</string>
+    <string name="nav_cart">Cart</string>
+    <string name="nav_wishlist">Wishlist</string>
+    <string name="nav_account">Account</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_menu">Open navigation menu</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_voice_search">Voice search</string>
+    <string name="cd_favorite">Favorites</string>
+    <string name="cd_banner">Promotional banner</string>
+
+    <!-- LazMall Products -->
+
+    <string name="product_samsung_galaxy_a56">Điện thoại Samsung Galaxy A56 5G</string>
+    <string name="product_sony_wh_ch520">Tai nghe Bluetooth Sony WH-CH520</string>
+    <string name="product_xiaomi_robot_vacuum">Robot hút bụi thông minh Xiaomi</string>
+    <string name="product_anessa_sunscreen">Kem chống nắng Anessa SPF50+</string>
+    <string name="product_bioderma_micellar">Nước tẩy trang Bioderma Sensibio H2O 500ml</string>
+    <string name="product_adidas_basic_tshirt">Áo thun nam Adidas Basic Cotton</string>
+    <string name="product_xiaomi_backpack">Ba lô laptop Xiaomi chống nước</string>
+    <string name="product_huawei_watch_fit">Đồng hồ thông minh Huawei Watch Fit</string>
+    <string name="product_bluestone_blender">Máy xay sinh tố đa năng Bluestone</string>
+    <string name="product_trung_nguyen_coffee">Cà phê rang xay Trung Nguyên 340g</string>
+    <string name="product_vinamilk_milk">Sữa tươi tiệt trùng Vinamilk ít đường 1L</string>
+    <string name="product_panasonic_hair_dryer">Máy sấy tóc Panasonic ion âm</string>
+
+    <string name="Add_to_cart">Add to cart</string>
+
+
+</resources>
