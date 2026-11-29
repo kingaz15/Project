@@ -1,14 +1,11 @@
-package com.example.project.ui.components
+package com.example.project.ui
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.project.ui.features.LazMallScreen
-import com.example.project.ui.cart.CartScreen
-import com.example.project.ui.home.HomeScreen
-import com.example.project.viewModel.CartViewModel
+import com.example.project.ui.viewModel.CartViewModel
 
 @Composable
 fun AppNavigation() {
@@ -57,7 +54,7 @@ fun AppNavigation() {
                 onBackButtonClick = {
                     navController.popBackStack()
                 },
-                onAddToCart = { products ->
+                onAddToCart = {products ->
                     cartViewModel.addToCart(products)
                 },
                 navController = navController
