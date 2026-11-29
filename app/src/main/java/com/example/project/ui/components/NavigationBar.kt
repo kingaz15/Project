@@ -1,4 +1,4 @@
-package com.example.project.ui
+package com.example.project.ui.components
 
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.project.ui.theme.ProjectTheme

@@ -1,4 +1,4 @@
-package com.example.project.ui
+package com.example.project.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer

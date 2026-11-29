@@ -1,4 +1,4 @@
-package com.example.project.ui
+package com.example.project.ui.cart
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
-import com.example.project.ui.viewModel.CartViewModel
+import com.example.project.ui.components.NavigationAppBar
+import com.example.project.viewModel.CartViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

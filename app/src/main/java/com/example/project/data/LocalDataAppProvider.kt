@@ -104,81 +104,107 @@ object LocalDataAppProvider {
         )
     }
 
+
     fun getProductData(): List<Products> {
         return listOf(
             Products(
                 id = 1,
                 nameResource = R.string.product_samsung_galaxy_a56,
                 imageResource = R.drawable.dien_thoai,
-                Price = 9490000
+                Price = 9490000,
+                stockQuantity = 20,
+                description = "Samsung Galaxy A56 smartphone"
             ),
             Products(
                 id = 2,
                 nameResource = R.string.product_sony_wh_ch520,
                 imageResource = R.drawable.tai_nghe,
-                Price = 1190000
+                Price = 1190000,
+                stockQuantity = 35,
+                description = "Sony WH-CH520 wireless headphones"
             ),
             Products(
                 id = 3,
                 nameResource = R.string.product_xiaomi_robot_vacuum,
                 imageResource = R.drawable.may_hut_bui,
-                Price = 4290000
+                Price = 4290000,
+                stockQuantity = 12,
+                description = "Xiaomi robot vacuum cleaner"
             ),
             Products(
                 id = 4,
                 nameResource = R.string.product_anessa_sunscreen,
                 imageResource = R.drawable.kem_chong_nang,
-                Price = 389000
+                Price = 389000,
+                stockQuantity = 50,
+                description = "Anessa sunscreen protection"
             ),
             Products(
                 id = 5,
                 nameResource = R.string.product_bioderma_micellar,
                 imageResource = R.drawable.nuoc_tay_trang,
-                Price = 489000
+                Price = 489000,
+                stockQuantity = 40,
+                description = "Bioderma micellar cleansing water"
             ),
             Products(
                 id = 6,
                 nameResource = R.string.product_adidas_basic_tshirt,
                 imageResource = R.drawable.ao_thun,
-                Price = 599000
+                Price = 599000,
+                stockQuantity = 25,
+                description = "Adidas basic T-shirt"
             ),
             Products(
                 id = 7,
                 nameResource = R.string.product_xiaomi_backpack,
                 imageResource = R.drawable.ba_lo,
-                Price = 549000
+                Price = 549000,
+                stockQuantity = 18,
+                description = "Xiaomi everyday backpack"
             ),
             Products(
                 id = 8,
                 nameResource = R.string.product_huawei_watch_fit,
                 imageResource = R.drawable.dong_ho,
-                Price = 1890000
+                Price = 1890000,
+                stockQuantity = 15,
+                description = "Huawei Watch Fit smartwatch"
             ),
             Products(
                 id = 9,
                 nameResource = R.string.product_bluestone_blender,
                 imageResource = R.drawable.may_xay,
-                Price = 799000
+                Price = 799000,
+                stockQuantity = 22,
+                description = "Bluestone electric blender"
             ),
             Products(
                 id = 10,
                 nameResource = R.string.product_trung_nguyen_coffee,
                 imageResource = R.drawable.ca_phe,
-                Price = 159000
+                Price = 159000,
+                stockQuantity = 60,
+                description = "Trung Nguyen coffee"
             ),
             Products(
                 id = 11,
                 nameResource = R.string.product_vinamilk_milk,
                 imageResource = R.drawable.sua_tiet_trung,
-                Price = 39000
+                Price = 39000,
+                stockQuantity = 100,
+                description = "Vinamilk fresh milk"
             ),
             Products(
                 id = 12,
                 nameResource = R.string.product_panasonic_hair_dryer,
                 imageResource = R.drawable.may_say_toc,
-                Price = 699000
+                Price = 699000,
+                stockQuantity = 16,
+                description = "Panasonic hair dryer"
             )
         )
     }
+
 }
 

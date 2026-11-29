@@ -1,4 +1,4 @@
-package com.example.project.ui
+package com.example.project.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Text
 import com.example.project.R
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,7 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.project.model.Categories
-import com.example.project.ui.viewModel.ProjectViewModel
+import com.example.project.viewModel.ProjectViewModel
 
 
 @Composable

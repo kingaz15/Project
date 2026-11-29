@@ -9,4 +9,6 @@ data class Products(
     @StringRes val nameResource: Int,
     @DrawableRes val imageResource: Int,
     val Price: Int,
+    val stockQuantity: Int,
+    val description: String
 )
