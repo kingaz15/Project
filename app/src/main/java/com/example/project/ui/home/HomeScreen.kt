@@ -1,9 +1,7 @@
-package com.example.project.ui
+package com.example.project.ui.home
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -14,6 +12,9 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.example.project.data.LocalDataAppProvider
 import com.example.project.model.Categories
+import com.example.project.ui.components.CategorySection
+import com.example.project.ui.components.NavigationAppBar
+import com.example.project.ui.components.ProjectTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
