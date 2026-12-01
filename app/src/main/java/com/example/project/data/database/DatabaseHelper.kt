@@ -1,80 +1,109 @@
 package com.example.project.data.database
 
-import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.util.Patterns
-import com.example.project.data.account.PasswordHasher
-import com.example.project.model.Products
+import com.example.project.data.database.DbContract.AccountsTable
+import com.example.project.data.database.DbContract.CartItemsTable
+import com.example.project.data.database.DbContract.CategoriesTable
+import com.example.project.data.database.DbContract.CollectionsTable
+import com.example.project.data.database.DbContract.OrderItemsTable
+import com.example.project.data.database.DbContract.OrdersTable
+import com.example.project.data.database.DbContract.ProductCollectionsTable
+import com.example.project.data.database.DbContract.ProductsTable
+import com.example.project.data.database.DbContract.WishlistItemsTable
+import com.example.project.data.database.dao.AccountDao
+import com.example.project.data.database.dao.CartDao
+import com.example.project.data.database.dao.CategoryDao
+import com.example.project.data.database.dao.CollectionDao
+import com.example.project.data.database.dao.OrderDao
+import com.example.project.data.database.dao.ProductDao
+import com.example.project.data.database.dao.WishlistDao
 import com.example.project.model.Account
+import com.example.project.model.Products
 
-class DatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, "EcommerceDB.db", null, 2) {
+class DatabaseHelper(context: Context) : SQLiteOpenHelper(
+    context.applicationContext,
+    DbContract.DATABASE_NAME,
+    null,
+    DbContract.DATABASE_VERSION
+) {
+
+    private val appContext: Context = context.applicationContext
+
+    val accountDao: AccountDao by lazy { AccountDao(this) }
+    val categoryDao: CategoryDao by lazy { CategoryDao(this) }
+    val collectionDao: CollectionDao by lazy { CollectionDao(this) }
+    val productDao: ProductDao by lazy { ProductDao(appContext, this) }
+    val cartDao: CartDao by lazy { CartDao(appContext, this) }
+    val wishlistDao: WishlistDao by lazy { WishlistDao(appContext, this) }
+    val orderDao: OrderDao by lazy { OrderDao(this) }
 
     companion object {
-        private const val DATABASE_VERSION = 2
+        @Volatile
+        private var instance: DatabaseHelper? = null
+
+        fun getInstance(context: Context): DatabaseHelper {
+            return instance ?: synchronized(this) {
+                instance ?: DatabaseHelper(context.applicationContext).also {
+                    instance = it
+                }
+            }
+        }
     }
 
-    // ==========================================
-    // CREATE TABLE
-    // ==========================================
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+        db.enableWriteAheadLogging()
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
+        db.inTransaction { database ->
+            database.execSQL(AccountsTable.CREATE_SQL)
+            database.execSQL(CategoriesTable.CREATE_SQL)
+            database.execSQL(CollectionsTable.CREATE_SQL)
+            database.execSQL(ProductsTable.CREATE_SQL)
+            database.execSQL(ProductCollectionsTable.CREATE_SQL)
+            database.execSQL(CartItemsTable.CREATE_SQL)
+            database.execSQL(WishlistItemsTable.CREATE_SQL)
+            database.execSQL(OrdersTable.CREATE_SQL)
+            database.execSQL(OrderItemsTable.CREATE_SQL)
 
-        // PRODUCTS TABLE
-        val productsSQL = """
-            CREATE TABLE Products (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nameResource INTEGER NOT NULL,
-                imageResource INTEGER NOT NULL,
-                price INTEGER NOT NULL,
-                stockQuantity INTEGER NOT NULL DEFAULT 0,
-                description TEXT
-            )
-        """
-
-        db.execSQL(productsSQL)
-
-        // ACCOUNTS TABLE
-        createAccountsTable(db)
+            DbContract.INDEX_STATEMENTS.forEach { sql ->
+                database.execSQL(sql)
+            }
+        }
     }
-
-    private fun createAccountsTable(db: SQLiteDatabase) {
-
-        val sql = """
-            CREATE TABLE IF NOT EXISTS Accounts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-                email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-                passwordHash TEXT NOT NULL,
-                passwordSalt TEXT NOT NULL,
-                fullName TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'USER'
-            )
-        """
-
-        db.execSQL(sql)
-    }
-
-    // ==========================================
-    // DATABASE UPGRADE
-    // ==========================================
 
     override fun onUpgrade(
         db: SQLiteDatabase,
         oldVersion: Int,
         newVersion: Int
     ) {
+        // Future schema migrations (e.g., if (oldVersion < 2) { ... })
+    }
 
-        if (oldVersion < 2) {
-            createAccountsTable(db)
+    override fun onDowngrade(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+        newVersion: Int
+    ) {
+        // Dev convenience: cleanly reset if an older local build had a higher DB version
+        db.inTransaction { database ->
+            DbContract.DROP_STATEMENTS.forEach { sql ->
+                database.execSQL(sql)
+            }
+            onCreate(database)
         }
     }
 
+    fun <T> runInTransaction(block: (SQLiteDatabase) -> T): T {
+        return writableDatabase.inTransaction(block)
+    }
+
     // ==========================================
-    // ACCOUNT - REGISTER
+    // BACKWARD-COMPATIBLE FACADE DELEGATES
     // ==========================================
 
     fun registerAccount(
@@ -82,390 +111,33 @@ class DatabaseHelper(context: Context) :
         email: String,
         password: String,
         fullName: String
-    ): Long {
-
-        if (
-            username.isBlank() ||
-            email.isBlank() ||
-            password.isBlank() ||
-            fullName.isBlank()
-        ) {
-            return -1
-        }
-
-        if (!Patterns.EMAIL_ADDRESS
-                .matcher(email.trim()).matches()
-        ) {
-            return -1
-        }
-
-        if (password.length < 8) {
-            return -1
-        }
-
-        val db = writableDatabase
-
-        val salt = PasswordHasher.generateSalt()
-
-        val hashedPassword = PasswordHasher.hashPassword(
-            password,
-            salt
-        )
-
-        val values = ContentValues().apply {
-            put("username", username.trim())
-            put("email", email.trim())
-            put("passwordHash", hashedPassword)
-            put("passwordSalt", salt)
-            put("fullName", fullName.trim())
-            put("role", "USER")
-        }
-
-        return try {
-            db.insert("Accounts", null, values)
-        } catch (e: SQLiteConstraintException) {
-            -1
-        }
-    }
-
-    // ==========================================
-    // ACCOUNT - LOGIN
-    // ==========================================
+    ): Long = accountDao.registerAccount(username, email, password, fullName)
 
     fun loginAccount(
         usernameOrEmail: String,
         password: String
-    ): Account? {
+    ): Account? = accountDao.loginAccount(usernameOrEmail, password)
 
-        if (usernameOrEmail.isBlank() || password.isEmpty()) {
-            return null
-        }
+    fun getAccountById(id: Int): Account? = accountDao.getAccountById(id)
 
-        val db = readableDatabase
+    fun getAllAccounts(): List<Account> = accountDao.getAllAccounts()
 
-        val cursor = db.rawQuery(
-            """
-            SELECT *
-            FROM Accounts
-            WHERE username = ? COLLATE NOCASE
-               OR email = ? COLLATE NOCASE
-            """,
-            arrayOf(
-                usernameOrEmail.trim(),
-                usernameOrEmail.trim()
-            )
-        )
-
-        cursor.use {
-
-            if (!it.moveToFirst()) {
-                return null
-            }
-
-            val id = it.getInt(
-                it.getColumnIndexOrThrow("id")
-            )
-
-            val username = it.getString(
-                it.getColumnIndexOrThrow("username")
-            )
-
-            val email = it.getString(
-                it.getColumnIndexOrThrow("email")
-            )
-
-            val fullName = it.getString(
-                it.getColumnIndexOrThrow("fullName")
-            )
-
-            val role = it.getString(
-                it.getColumnIndexOrThrow("role")
-            )
-
-            val passwordHash = it.getString(
-                it.getColumnIndexOrThrow("passwordHash")
-            )
-
-            val passwordSalt = it.getString(
-                it.getColumnIndexOrThrow("passwordSalt")
-            )
-
-            val isValid = PasswordHasher.verifyPassword(
-                password,
-                passwordSalt,
-                passwordHash
-            )
-
-            if (!isValid) {
-                return null
-            }
-
-            return Account(
-                id = id,
-                username = username,
-                email = email,
-                fullName = fullName,
-                role = role
-            )
-        }
-    }
-
-    // ==========================================
-    // ACCOUNT - GET BY ID
-    // ==========================================
-
-    fun getAccountById(id: Int): Account? {
-
-        val db = readableDatabase
-
-        val cursor = db.rawQuery(
-            "SELECT id, username, email, fullName, role FROM Accounts WHERE id = ?",
-            arrayOf(id.toString())
-        )
-
-        cursor.use {
-
-            if (!it.moveToFirst()) {
-                return null
-            }
-
-            return Account(
-                id = it.getInt(
-                    it.getColumnIndexOrThrow("id")
-                ),
-                username = it.getString(
-                    it.getColumnIndexOrThrow("username")
-                ),
-                email = it.getString(
-                    it.getColumnIndexOrThrow("email")
-                ),
-                fullName = it.getString(
-                    it.getColumnIndexOrThrow("fullName")
-                ),
-                role = it.getString(
-                    it.getColumnIndexOrThrow("role")
-                )
-            )
-        }
-    }
-
-    // ==========================================
-    // ACCOUNT - GET ALL
-    // ==========================================
-
-    fun getAllAccounts(): List<Account> {
-
-        val accountList = mutableListOf<Account>()
-
-        val db = readableDatabase
-
-        val cursor = db.rawQuery(
-            """
-            SELECT id, username, email, fullName, role
-            FROM Accounts
-            ORDER BY id DESC
-            """,
-            null
-        )
-
-        cursor.use {
-
-            while (it.moveToNext()) {
-
-                accountList.add(
-                    Account(
-                        id = it.getInt(
-                            it.getColumnIndexOrThrow("id")
-                        ),
-                        username = it.getString(
-                            it.getColumnIndexOrThrow("username")
-                        ),
-                        email = it.getString(
-                            it.getColumnIndexOrThrow("email")
-                        ),
-                        fullName = it.getString(
-                            it.getColumnIndexOrThrow("fullName")
-                        ),
-                        role = it.getString(
-                            it.getColumnIndexOrThrow("role")
-                        )
-                    )
-                )
-            }
-        }
-
-        return accountList
-    }
-
-    // ==========================================
-    // ACCOUNT - UPDATE PROFILE
-    // ==========================================
-
-    fun updateAccount(account: Account): Int {
-
-        val db = writableDatabase
-
-        val values = ContentValues().apply {
-            put("username", account.username.trim())
-            put("email", account.email.trim())
-            put("fullName", account.fullName.trim())
-        }
-
-        return try {
-
-            db.update(
-                "Accounts",
-                values,
-                "id = ?",
-                arrayOf(account.id.toString())
-            )
-
-        } catch (e: SQLiteConstraintException) {
-            -1
-        }
-    }
-
-    // ==========================================
-    // ACCOUNT - CHANGE PASSWORD
-    // ==========================================
+    fun updateAccount(account: Account): Int = accountDao.updateAccount(account)
 
     fun changePassword(
         accountId: Int,
         oldPassword: String,
         newPassword: String
-    ): Boolean {
+    ): Boolean = accountDao.changePassword(accountId, oldPassword, newPassword)
 
-        if (newPassword.length < 8) {
-            return false
-        }
-
-        val db = writableDatabase
-
-        val cursor = db.rawQuery(
-            """
-            SELECT passwordHash, passwordSalt
-            FROM Accounts
-            WHERE id = ?
-            """,
-            arrayOf(accountId.toString())
-        )
-
-        val valid = cursor.use {
-
-            if (!it.moveToFirst()) {
-                return false
-            }
-
-            PasswordHasher.verifyPassword(
-                oldPassword,
-                it.getString(1),
-                it.getString(0)
-            )
-        }
-
-        if (!valid) {
-            return false
-        }
-
-        val newSalt = PasswordHasher.generateSalt()
-
-        val newHash = PasswordHasher.hashPassword(
-            newPassword,
-            newSalt
-        )
-
-        val values = ContentValues().apply {
-            put("passwordHash", newHash)
-            put("passwordSalt", newSalt)
-        }
-
-        return db.update(
-            "Accounts",
-            values,
-            "id = ?",
-            arrayOf(accountId.toString())
-        ) > 0
-    }
-
-    // ==========================================
-    // ACCOUNT - DELETE
-    // ==========================================
-
-    fun deleteAccount(id: Int): Int {
-
-        val db = writableDatabase
-
-        return db.delete(
-            "Accounts",
-            "id = ?",
-            arrayOf(id.toString())
-        )
-    }
-
-    // ==========================================
-    // ACCOUNT - CREATE FIRST ADMIN
-    // ==========================================
+    fun deleteAccount(id: Int): Int = accountDao.deleteAccount(id)
 
     fun createFirstAdmin(
         username: String,
         email: String,
         password: String,
         fullName: String
-    ): Long {
-
-        val db = writableDatabase
-
-        val adminCount = db.rawQuery(
-            "SELECT COUNT(*) FROM Accounts WHERE role = 'ADMIN'",
-            null
-        ).use {
-            it.moveToFirst()
-            it.getInt(0)
-        }
-
-        if (adminCount > 0) {
-            return -1
-        }
-
-        if (
-            username.isBlank() ||
-            email.isBlank() ||
-            password.length < 8 ||
-            fullName.isBlank()
-        ) {
-            return -1
-        }
-
-        if (!Patterns.EMAIL_ADDRESS
-                .matcher(email.trim()).matches()
-        ) {
-            return -1
-        }
-
-        val salt = PasswordHasher.generateSalt()
-
-        val values = ContentValues().apply {
-            put("username", username.trim())
-            put("email", email.trim())
-            put(
-                "passwordHash",
-                PasswordHasher.hashPassword(password, salt)
-            )
-            put("passwordSalt", salt)
-            put("fullName", fullName.trim())
-            put("role", "ADMIN")
-        }
-
-        return try {
-            db.insert("Accounts", null, values)
-        } catch (e: SQLiteConstraintException) {
-            -1
-        }
-    }
-
-    // ==========================================
-    // ACCOUNT - ADMIN CREATES USER
-    // ==========================================
+    ): Long = accountDao.createFirstAdmin(username, email, password, fullName)
 
     fun createAccountByAdmin(
         adminId: Int,
@@ -473,124 +145,13 @@ class DatabaseHelper(context: Context) :
         email: String,
         password: String,
         fullName: String
-    ): Long {
+    ): Long = accountDao.createAccountByAdmin(adminId, username, email, password, fullName)
 
-        val admin = getAccountById(adminId)
+    fun insertProduct(product: Products): Long = productDao.insertProduct(product)
 
-        if (admin?.role != "ADMIN") {
-            return -1
-        }
+    fun getAllProducts(): List<Products> = productDao.getAllProducts()
 
-        return registerAccount(
-            username,
-            email,
-            password,
-            fullName
-        )
-    }
+    fun updateProduct(product: Products): Int = productDao.updateProduct(product)
 
-    // ==========================================
-    // PRODUCTS - INSERT
-    // ==========================================
-
-    fun insertProduct(product: Products): Long {
-
-        val db = writableDatabase
-
-        val values = ContentValues().apply {
-            put("nameResource", product.nameResource)
-            put("imageResource", product.imageResource)
-            put("price", product.Price)
-            put("stockQuantity", product.stockQuantity)
-            put("description", product.description)
-        }
-
-        return db.insert("Products", null, values)
-    }
-
-    // ==========================================
-    // PRODUCTS - SELECT
-    // ==========================================
-
-    fun getAllProducts(): List<Products> {
-
-        val productList = mutableListOf<Products>()
-
-        val db = readableDatabase
-
-        val cursor = db.rawQuery(
-            "SELECT * FROM Products",
-            null
-        )
-
-        cursor.use {
-
-            while (it.moveToNext()) {
-
-                productList.add(
-                    Products(
-                        id = it.getInt(
-                            it.getColumnIndexOrThrow("id")
-                        ),
-                        nameResource = it.getInt(
-                            it.getColumnIndexOrThrow("nameResource")
-                        ),
-                        imageResource = it.getInt(
-                            it.getColumnIndexOrThrow("imageResource")
-                        ),
-                        Price = it.getInt(
-                            it.getColumnIndexOrThrow("price")
-                        ),
-                        stockQuantity = it.getInt(
-                            it.getColumnIndexOrThrow("stockQuantity")
-                        ),
-                        description = it.getString(
-                            it.getColumnIndexOrThrow("description")
-                        ) ?: ""
-                    )
-                )
-            }
-        }
-
-        return productList
-    }
-
-    // ==========================================
-    // PRODUCTS - UPDATE
-    // ==========================================
-
-    fun updateProduct(product: Products): Int {
-
-        val db = writableDatabase
-
-        val values = ContentValues().apply {
-            put("nameResource", product.nameResource)
-            put("imageResource", product.imageResource)
-            put("price", product.Price)
-            put("stockQuantity", product.stockQuantity)
-            put("description", product.description)
-        }
-
-        return db.update(
-            "Products",
-            values,
-            "id = ?",
-            arrayOf(product.id.toString())
-        )
-    }
-
-    // ==========================================
-    // PRODUCTS - DELETE
-    // ==========================================
-
-    fun deleteProduct(id: Int): Int {
-
-        val db = writableDatabase
-
-        return db.delete(
-            "Products",
-            "id = ?",
-            arrayOf(id.toString())
-        )
-    }
+    fun deleteProduct(id: Int): Int = productDao.deleteProduct(id)
 }

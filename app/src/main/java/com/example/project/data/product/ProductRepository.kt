@@ -1,4 +1,3 @@
-
 package com.example.project.data.product
 
 import android.content.Context
@@ -7,41 +6,58 @@ import com.example.project.model.Products
 
 class ProductRepository(context: Context) {
 
-    private val dbHelper = DatabaseHelper(context)
+    private val dbHelper = DatabaseHelper.getInstance(context)
+    private val productDao = dbHelper.productDao
 
-    // INSERT PRODUCT
-    fun insertProduct(product: Products): Long {
-        return dbHelper.insertProduct(product)
-    }
+    fun insertProduct(product: Products): Long = productDao.insertProduct(product)
 
-    // GET ALL PRODUCTS
-    fun getAllProducts(): List<Products> {
-        return dbHelper.getAllProducts()
-    }
+    fun insertProducts(products: List<Products>) = productDao.insertProducts(products)
 
-    // GET PRODUCT BY ID
-    fun getProductById(id: Int): Products? {
-        return dbHelper.getAllProducts()
-            .find { it.id == id }
-    }
+    fun getAllProducts(
+        categoryId: Int? = null,
+        collectionCode: String? = null,
+        searchQuery: String = "",
+        lazMallOnly: Boolean = false,
+        activeOnly: Boolean = true,
+        limit: Int = 100,
+        offset: Int = 0
+    ): List<Products> = productDao.getAllProducts(
+        categoryId = categoryId,
+        collectionCode = collectionCode,
+        searchQuery = searchQuery,
+        lazMallOnly = lazMallOnly,
+        activeOnly = activeOnly,
+        limit = limit,
+        offset = offset
+    )
 
-    // UPDATE PRODUCT
-    fun updateProduct(product: Products): Int {
-        return dbHelper.updateProduct(product)
-    }
+    fun getProductsByCollection(
+        collectionCode: String,
+        searchQuery: String = "",
+        limit: Int = 100,
+        offset: Int = 0
+    ): List<Products> = productDao.getAllProducts(
+        collectionCode = collectionCode,
+        searchQuery = searchQuery,
+        limit = limit,
+        offset = offset
+    )
 
-    // DELETE PRODUCT
-    fun deleteProduct(id: Int): Int {
-        return dbHelper.deleteProduct(id)
-    }
+    fun getProductById(id: Int): Products? = productDao.getProductById(id)
 
-    // GET PRODUCT COUNT
-    fun getProductCount(): Int {
-        return dbHelper.getAllProducts().size
-    }
+    fun updateProduct(product: Products): Int = productDao.updateProduct(product)
 
-    // CLOSE DATABASE
+    fun updateStock(productId: Int, newStockQuantity: Int): Int =
+        productDao.updateStock(productId, newStockQuantity)
+
+    fun softDeleteProduct(id: Int): Int = productDao.softDeleteProduct(id)
+
+    fun deleteProduct(id: Int): Int = productDao.deleteProduct(id)
+
+    fun getProductCount(activeOnly: Boolean = true): Int =
+        productDao.getProductCount(activeOnly = activeOnly)
+
     fun close() {
-        dbHelper.close()
+        // Shared singleton DatabaseHelper lifecycle is managed by the application process
     }
 }

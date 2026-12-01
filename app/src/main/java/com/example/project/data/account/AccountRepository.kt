@@ -1,4 +1,3 @@
-
 package com.example.project.data.account
 
 import android.content.Context
@@ -7,73 +6,69 @@ import com.example.project.model.Account
 
 class AccountRepository(context: Context) {
 
-    private val dbHelper = DatabaseHelper(context)
+    private val dbHelper = DatabaseHelper.getInstance(context)
+    private val accountDao = dbHelper.accountDao
 
-    // Register
     fun register(
         username: String,
         email: String,
         password: String,
-        fullName: String
-    ): Long {
-        return dbHelper.registerAccount(
-            username,
-            email,
-            password,
-            fullName
-        )
-    }
+        fullName: String,
+        phone: String = "",
+        defaultAddress: String = ""
+    ): Long = accountDao.registerAccount(
+        username = username,
+        email = email,
+        password = password,
+        fullName = fullName,
+        phone = phone,
+        defaultAddress = defaultAddress
+    )
 
-    // Login
     fun login(
         usernameOrEmail: String,
         password: String
-    ): Account? {
-        return dbHelper.loginAccount(
-            usernameOrEmail,
-            password
-        )
-    }
+    ): Account? = accountDao.loginAccount(usernameOrEmail, password)
 
-    // Get Profile
-    fun getProfile(id: Int): Account? {
-        return dbHelper.getAccountById(id)
-    }
+    fun getProfile(id: Int): Account? = accountDao.getAccountById(id)
 
-    // Update Profile
-    fun updateProfile(account: Account): Int {
-        return dbHelper.updateAccount(account)
-    }
+    fun updateProfile(account: Account): Int = accountDao.updateAccount(account)
 
-    // Change Password
     fun changePassword(
         id: Int,
         oldPassword: String,
         newPassword: String
-    ): Boolean {
-        return dbHelper.changePassword(
-            id,
-            oldPassword,
-            newPassword
-        )
-    }
+    ): Boolean = accountDao.changePassword(id, oldPassword, newPassword)
 
-    // Delete Account
-    fun deleteAccount(id: Int): Int {
-        return dbHelper.deleteAccount(id)
-    }
+    fun deleteAccount(id: Int): Int = accountDao.deleteAccount(id)
 
-    // Get All Accounts
-    fun getAllAccounts(): List<Account> {
-        return dbHelper.getAllAccounts()
-    }
+    fun getAllAccounts(limit: Int = 100, offset: Int = 0): List<Account> =
+        accountDao.getAllAccounts(limit, offset)
 
-    // Logout
+    fun createFirstAdmin(
+        username: String,
+        email: String,
+        password: String,
+        fullName: String
+    ): Long = accountDao.createFirstAdmin(username, email, password, fullName)
+
+    fun createAccountByAdmin(
+        adminId: Int,
+        username: String,
+        email: String,
+        password: String,
+        fullName: String
+    ): Long = accountDao.createAccountByAdmin(adminId, username, email, password, fullName)
+
+    fun updateRole(accountId: Int, role: String): Int = accountDao.updateRole(accountId, role)
+
+    fun setActive(accountId: Int, isActive: Boolean): Int = accountDao.setActive(accountId, isActive)
+
     fun logout() {
-        // Session sẽ được xử lý tại UI hoặc SessionManager
+        // Session state is managed at UI / SessionManager / ViewModel level
     }
 
     fun close() {
-        dbHelper.close()
+        // Shared singleton DatabaseHelper lifecycle is managed by the application process
     }
 }
