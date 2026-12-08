@@ -1,26 +1,269 @@
 package com.example.project.viewModel
 
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.project.data.cart.CartRepository
+import com.example.project.data.order.OrderRepository
+import com.example.project.model.CartItemWithProduct
+import com.example.project.model.CheckoutRequest
+import com.example.project.model.OrderPlacementResult
+import com.example.project.model.PaymentMethod
 import com.example.project.model.Products
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class CartViewModel : ViewModel() {
+class CartViewModel(
+    application: Application
+) : AndroidViewModel(application) {
 
-    private val _cartItems = mutableStateOf<List<Products>>(emptyList())
+    private val cartRepository = CartRepository(application)
+    private val orderRepository = OrderRepository(application)
 
-    val cartItems: State<List<Products>>
-        get() = _cartItems
+    private var currentAccountId: Int? = null
 
-    fun addToCart(product: Products) {
-        _cartItems.value += product
+    private val _cartItems = MutableStateFlow<List<CartItemWithProduct>>(emptyList())
+    val cartItems: StateFlow<List<CartItemWithProduct>> = _cartItems.asStateFlow()
+
+    private val _totalQuantity = MutableStateFlow(0)
+    val totalQuantity: StateFlow<Int> = _totalQuantity.asStateFlow()
+
+    private val _selectedTotalPrice = MutableStateFlow(0L)
+    val selectedTotalPrice: StateFlow<Long> = _selectedTotalPrice.asStateFlow()
+
+    private val _allSelected = MutableStateFlow(false)
+    val allSelected: StateFlow<Boolean> = _allSelected.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _lastOrderResult = MutableStateFlow<OrderPlacementResult?>(null)
+    val lastOrderResult: StateFlow<OrderPlacementResult?> = _lastOrderResult.asStateFlow()
+
+    fun bindAccount(accountId: Int?) {
+        if (currentAccountId == accountId) {
+            if (accountId != null && _cartItems.value.isEmpty()) {
+                loadCart()
+            }
+            return
+        }
+        currentAccountId = accountId
+        _message.value = null
+        if (accountId == null || accountId <= 0) {
+            _cartItems.value = emptyList()
+            _totalQuantity.value = 0
+            _selectedTotalPrice.value = 0L
+            _allSelected.value = false
+        } else {
+            loadCart()
+        }
     }
 
-    fun removeFromCart(product: Products) {
-        _cartItems.value -= product
+    fun loadCart() {
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val (items, totalQty) = withContext(Dispatchers.IO) {
+                    cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
+                }
+                applyCartSnapshot(items, totalQty)
+            } catch (e: Exception) {
+                _message.value = "Unable to load cart: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun addToCart(
+        product: Products,
+        quantity: Int = 1,
+        onRequireLogin: () -> Unit = {}
+    ) {
+        val accountId = currentAccountId
+        if (accountId == null || accountId <= 0) {
+            _message.value = "Please log in to add products to your cart"
+            onRequireLogin()
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val (added, items, totalQty) = withContext(Dispatchers.IO) {
+                    val ok = cartRepository.addToCart(accountId, product.id, quantity)
+                    val refreshed = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    Triple(ok, refreshed, qty)
+                }
+                applyCartSnapshot(items, totalQty)
+                _message.value = if (added) {
+                    "Added to cart"
+                } else {
+                    "Exceeds stock quantity or product is unavailable"
+                }
+            } catch (e: Exception) {
+                _message.value = "Error adding to cart: ${e.message}"
+            }
+        }
+    }
+
+    fun incrementQuantity(item: CartItemWithProduct) {
+        updateQuantity(item.product.id, item.cartItem.quantity + 1)
+    }
+
+    fun decrementQuantity(item: CartItemWithProduct) {
+        updateQuantity(item.product.id, item.cartItem.quantity - 1)
+    }
+
+    fun updateQuantity(productId: Int, newQuantity: Int) {
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            try {
+                val (updated, items, totalQty) = withContext(Dispatchers.IO) {
+                    val ok = cartRepository.updateQuantity(accountId, productId, newQuantity)
+                    val refreshed = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    Triple(ok, refreshed, qty)
+                }
+                applyCartSnapshot(items, totalQty)
+                if (!updated && newQuantity > 0) {
+                    _message.value = "Quantity exceeds available stock"
+                }
+            } catch (e: Exception) {
+                _message.value = "Error updating quantity: ${e.message}"
+            }
+        }
+    }
+
+    fun setItemSelected(productId: Int, isSelected: Boolean) {
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            val (items, totalQty) = withContext(Dispatchers.IO) {
+                cartRepository.setItemSelected(accountId, productId, isSelected)
+                cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
+            }
+            applyCartSnapshot(items, totalQty)
+        }
+    }
+
+    fun setAllSelected(isSelected: Boolean) {
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            val (items, totalQty) = withContext(Dispatchers.IO) {
+                cartRepository.setAllSelected(accountId, isSelected)
+                cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
+            }
+            applyCartSnapshot(items, totalQty)
+        }
+    }
+
+    fun removeFromCart(productId: Int) {
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            val (items, totalQty) = withContext(Dispatchers.IO) {
+                cartRepository.removeFromCart(accountId, productId)
+                cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
+            }
+            applyCartSnapshot(items, totalQty)
+        }
     }
 
     fun clearCart() {
-        _cartItems.value = emptyList()
+        val accountId = currentAccountId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                cartRepository.clearCart(accountId)
+            }
+            applyCartSnapshot(emptyList(), 0)
+        }
+    }
+
+    fun placeOrderFromCart(
+        shippingAddress: String,
+        receiverName: String,
+        receiverPhone: String,
+        paymentMethod: String = PaymentMethod.COD,
+        note: String = "",
+        onOrderSuccess: (() -> Unit)? = null
+    ) {
+        val accountId = currentAccountId
+        if (accountId == null || accountId <= 0) {
+            _message.value = "Please log in to place an order"
+            return
+        }
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val request = CheckoutRequest(
+                    accountId = accountId,
+                    shippingAddress = shippingAddress,
+                    receiverName = receiverName,
+                    receiverPhone = receiverPhone,
+                    paymentMethod = paymentMethod,
+                    note = note,
+                    selectedOnly = true
+                )
+
+                val (result, items, totalQty) = withContext(Dispatchers.IO) {
+                    val placement = orderRepository.placeOrderFromCart(request)
+                    val refreshed = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    Triple(placement, refreshed, qty)
+                }
+
+                applyCartSnapshot(items, totalQty)
+                _lastOrderResult.value = result
+
+                when (result) {
+                    is OrderPlacementResult.Success -> {
+                        _message.value = "Order placed successfully! Order code: ${result.orderWithItems.order.orderCode}"
+                        onOrderSuccess?.invoke()
+                    }
+                    OrderPlacementResult.EmptyCart -> {
+                        _message.value = "Please select at least 1 item to place an order"
+                    }
+                    OrderPlacementResult.InvalidShippingInfo -> {
+                        _message.value = "Please fill in full name, phone number, and shipping address"
+                    }
+                    is OrderPlacementResult.InsufficientStock -> {
+                        _message.value =
+                            "\"${result.productName}\" only has ${result.availableStock} item(s) in stock (requested ${result.requestedQuantity})"
+                    }
+                    is OrderPlacementResult.Error -> {
+                        _message.value = "Order failed: ${result.message}"
+                    }
+                }
+            } catch (e: Exception) {
+                _message.value = "Order error: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    fun clearOrderResult() {
+        _lastOrderResult.value = null
+    }
+
+    private fun applyCartSnapshot(items: List<CartItemWithProduct>, totalQty: Int) {
+        _cartItems.value = items
+        _totalQuantity.value = totalQty
+        _selectedTotalPrice.value = items
+            .filter { it.cartItem.isSelected }
+            .sumOf { it.product.Price.toLong() * it.cartItem.quantity }
+        _allSelected.value = items.isNotEmpty() && items.all { it.cartItem.isSelected }
     }
 }

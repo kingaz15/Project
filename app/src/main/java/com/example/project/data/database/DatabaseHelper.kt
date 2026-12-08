@@ -81,7 +81,64 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         oldVersion: Int,
         newVersion: Int
     ) {
-        // Future schema migrations (e.g., if (oldVersion < 2) { ... })
+        if (oldVersion < 2) {
+            db.inTransaction { database ->
+                // Create any tables missing from earlier v1 local databases
+                database.execSQL(AccountsTable.CREATE_SQL)
+                database.execSQL(CategoriesTable.CREATE_SQL)
+                database.execSQL(CollectionsTable.CREATE_SQL)
+                database.execSQL(ProductsTable.CREATE_SQL)
+                database.execSQL(ProductCollectionsTable.CREATE_SQL)
+                database.execSQL(CartItemsTable.CREATE_SQL)
+                database.execSQL(WishlistItemsTable.CREATE_SQL)
+                database.execSQL(OrdersTable.CREATE_SQL)
+                database.execSQL(OrderItemsTable.CREATE_SQL)
+
+                // Ensure newer columns exist on pre-existing v1 tables
+                ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_PHONE, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_DEFAULT_ADDRESS, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_ROLE, "TEXT NOT NULL DEFAULT 'USER'")
+                ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_IS_ACTIVE, "INTEGER NOT NULL DEFAULT 1")
+                ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_CREATED_AT, "INTEGER NOT NULL DEFAULT 0")
+
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_CATEGORY_ID, "INTEGER NULL")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_NAME, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_NAME_RES_KEY, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_NAME_RESOURCE, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IMAGE_KEY, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IMAGE_RESOURCE, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_DESCRIPTION, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IS_LAZMALL, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IS_ACTIVE, "INTEGER NOT NULL DEFAULT 1")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_CREATED_AT, "INTEGER NOT NULL DEFAULT 0")
+
+                DbContract.INDEX_STATEMENTS.forEach { sql ->
+                    database.execSQL(sql)
+                }
+            }
+        }
+    }
+
+    private fun ensureColumnExists(
+        db: SQLiteDatabase,
+        tableName: String,
+        columnName: String,
+        columnDefinition: String
+    ) {
+        val hasColumn = db.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+            val nameIdx = cursor.getColumnIndex("name")
+            var found = false
+            while (cursor.moveToNext()) {
+                if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+        if (!hasColumn) {
+            db.execSQL("ALTER TABLE $tableName ADD COLUMN $columnName $columnDefinition")
+        }
     }
 
     override fun onDowngrade(

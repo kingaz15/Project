@@ -1,151 +1,244 @@
 package com.example.project.ui.cart
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.project.model.Account
+import com.example.project.model.AccountRole
+import com.example.project.model.CartItemWithProduct
+import com.example.project.model.PaymentMethod
 import com.example.project.ui.components.NavigationAppBar
+import com.example.project.ui.utils.ProductThumbnail
+import com.example.project.ui.utils.displayName
+import com.example.project.ui.utils.formatVnd
 import com.example.project.viewModel.CartViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CartScreen(
     cartViewModel: CartViewModel,
+    currentAccount: Account?,
     onBackButtonClick: () -> Unit,
+    onLoginClick: () -> Unit,
+    onOrderPlaced: () -> Unit,
     navController: NavController
 ) {
-    val cartItems = cartViewModel.cartItems.value
-    val totalPrice = cartItems.sumOf {
-        it.Price
+    val cartItems by cartViewModel.cartItems.collectAsState()
+    val totalQuantity by cartViewModel.totalQuantity.collectAsState()
+    val selectedTotalPrice by cartViewModel.selectedTotalPrice.collectAsState()
+    val allSelected by cartViewModel.allSelected.collectAsState()
+    val isLoading by cartViewModel.isLoading.collectAsState()
+    val message by cartViewModel.message.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var showCheckoutDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(message) {
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message!!)
+            cartViewModel.clearMessage()
+        }
+    }
+
+    if (showCheckoutDialog && currentAccount != null) {
+        CheckoutDialog(
+            account = currentAccount,
+            totalAmount = selectedTotalPrice,
+            isLoading = isLoading,
+            onDismiss = { showCheckoutDialog = false },
+            onConfirm = { receiverName, receiverPhone, shippingAddress, paymentMethod, note ->
+                cartViewModel.placeOrderFromCart(
+                    shippingAddress = shippingAddress,
+                    receiverName = receiverName,
+                    receiverPhone = receiverPhone,
+                    paymentMethod = paymentMethod,
+                    note = note,
+                    onOrderSuccess = {
+                        showCheckoutDialog = false
+                        onOrderPlaced()
+                    }
+                )
+            }
+        )
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = {
-                    Text("Cart")
-                },
+                title = { Text("Shopping Cart ($totalQuantity)") },
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBackButtonClick
-                    ) {
+                    IconButton(onClick = onBackButtonClick) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
                         )
                     }
                 }
             )
         },
-
         bottomBar = {
             Column {
-                if (cartItems.isNotEmpty()) {
+                if (currentAccount != null && cartItems.isNotEmpty()) {
+                    HorizontalDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Total"
+                                text = "Total Payment",
+                                fontSize = 13.sp,
+                                color = Color.Gray
                             )
-
                             Text(
-                                text = "${"%,d".format(totalPrice).replace(",", ".")}đ"
+                                text = formatVnd(selectedTotalPrice),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEE4D2D)
                             )
                         }
 
                         Button(
-                            onClick = {
-                            }
+                            onClick = { showCheckoutDialog = true },
+                            enabled = selectedTotalPrice > 0L && !isLoading,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
                         ) {
                             Text("Buy Now")
                         }
                     }
                 }
                 NavigationAppBar(
-                    navController = navController
+                    navController = navController,
+                    cartCount = totalQuantity,
+                    isLoggedIn = currentAccount != null,
+                    isAdmin = currentAccount?.role == AccountRole.ADMIN,
+                    onUnsupportedTabClick = { info ->
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(info)
+                        }
+                    }
                 )
             }
         }
     ) { innerPadding ->
-
-        if (cartItems.isEmpty()) {
-
-            Text(
-                text = "empty cart",
-                modifier = Modifier.padding(innerPadding)
-            )
-
-        } else {
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                items(cartItems) { product ->
-
+        when {
+            currentAccount == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "You are not logged in",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Please log in to view your cart and purchase products.",
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onLoginClick,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
+                    ) {
+                        Text("Log in now")
+                    }
+                }
+            }
+            isLoading && cartItems.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            cartItems.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Your cart is empty",
+                        color = Color.Gray,
+                        fontSize = 16.sp
+                    )
+                }
+            }
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Image(
-                            painter = painterResource(product.imageResource),
-                            contentDescription = null,
-                            modifier = Modifier.size(80.dp)
+                        Checkbox(
+                            checked = allSelected,
+                            onCheckedChange = { checked ->
+                                cartViewModel.setAllSelected(checked)
+                            }
                         )
+                        Text(
+                            text = "Select all (${cartItems.size} items)",
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    HorizontalDivider()
 
-                        Column(
-                            modifier = Modifier.padding(start = 12.dp)
-                        ) {
-
-                            Text(
-                                text = stringResource(product.nameResource)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 12.dp)
+                    ) {
+                        items(cartItems, key = { it.cartItem.id }) { item ->
+                            CartItemRow(
+                                item = item,
+                                onToggleSelect = { selected ->
+                                    cartViewModel.setItemSelected(item.product.id, selected)
+                                },
+                                onIncrement = { cartViewModel.incrementQuantity(item) },
+                                onDecrement = { cartViewModel.decrementQuantity(item) },
+                                onRemove = { cartViewModel.removeFromCart(item.product.id) }
                             )
-
-                            Text(
-                                text = "${"%,d".format(product.Price).replace(",", ".")}đ"
-                            )
-
-                            Text(
-                                text = "delete",
-                                modifier = Modifier.clickable {
-                                    cartViewModel.removeFromCart(product)
-                                }
-                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         }
                     }
                 }
@@ -154,6 +247,223 @@ fun CartScreen(
     }
 }
 
+@Composable
+private fun CartItemRow(
+    item: CartItemWithProduct,
+    onToggleSelect: (Boolean) -> Unit,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = item.cartItem.isSelected,
+            onCheckedChange = onToggleSelect
+        )
+
+        ProductThumbnail(
+            product = item.product,
+            modifier = Modifier.size(72.dp)
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.product.displayName(),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = formatVnd(item.product.Price),
+                color = Color(0xFFEE4D2D),
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "In stock: ${item.product.stockQuantity}",
+                fontSize = 12.sp,
+                color = Color.Gray
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onDecrement,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Remove,
+                        contentDescription = "Decrease quantity"
+                    )
+                }
+
+                Text(
+                    text = item.cartItem.quantity.toString(),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+
+                IconButton(
+                    onClick = onIncrement,
+                    enabled = item.cartItem.quantity < item.product.stockQuantity,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Increase quantity"
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Remove from cart",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckoutDialog(
+    account: Account,
+    totalAmount: Long,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        receiverName: String,
+        receiverPhone: String,
+        shippingAddress: String,
+        paymentMethod: String,
+        note: String
+    ) -> Unit
+) {
+    var receiverName by remember(account.id) { mutableStateOf(account.fullName) }
+    var receiverPhone by remember(account.id) { mutableStateOf(account.phone) }
+    var shippingAddress by remember(account.id) { mutableStateOf(account.defaultAddress) }
+    var paymentMethod by remember { mutableStateOf(PaymentMethod.COD) }
+    var note by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        title = { Text("Confirm Order") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Total amount: ${formatVnd(totalAmount)}",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFEE4D2D)
+                )
+
+                OutlinedTextField(
+                    value = receiverName,
+                    onValueChange = {
+                        receiverName = it
+                        validationError = null
+                    },
+                    label = { Text("Recipient Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = receiverPhone,
+                    onValueChange = {
+                        receiverPhone = it
+                        validationError = null
+                    },
+                    label = { Text("Phone Number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = shippingAddress,
+                    onValueChange = {
+                        shippingAddress = it
+                        validationError = null
+                    },
+                    label = { Text("Shipping Address") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Payment Method",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        PaymentMethod.COD to "COD",
+                        PaymentMethod.BANK_TRANSFER to "Bank Transfer",
+                        PaymentMethod.E_WALLET to "E-Wallet"
+                    ).forEach { (method, label) ->
+                        FilterChip(
+                            selected = paymentMethod == method,
+                            onClick = { paymentMethod = method },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note (optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (receiverName.isBlank() || receiverPhone.isBlank() || shippingAddress.isBlank()) {
+                        validationError = "Please enter recipient name, phone number, and address."
+                    } else {
+                        onConfirm(receiverName, receiverPhone, shippingAddress, paymentMethod, note)
+                    }
+                },
+                enabled = !isLoading,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
+            ) {
+                Text("Place Order")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isLoading
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
 
 @Preview
 @Composable
@@ -161,7 +471,10 @@ fun CartScreenPreview() {
     val navController = rememberNavController()
     CartScreen(
         cartViewModel = viewModel(),
+        currentAccount = null,
         onBackButtonClick = {},
+        onLoginClick = {},
+        onOrderPlaced = {},
         navController = navController
     )
 }
