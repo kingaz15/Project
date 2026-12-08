@@ -13,28 +13,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.project.ui.viewModel.AuthViewModel
+import com.example.project.viewModel.AccountViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminScreen(
-    authViewModel: AuthViewModel,
+    accountViewModel: AccountViewModel,
+    onBackToHomeClick: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
-    val currentUser by authViewModel.currentUser.collectAsState()
+    val currentAccount by accountViewModel.account.collectAsState()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Trang Quản Trị (Admin)") },
+                title = { Text("Admin Dashboard") },
                 actions = {
                     IconButton(onClick = {
-                        authViewModel.logout()
+                        accountViewModel.logout()
                         onLogoutClick()
                     }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Đăng xuất"
+                            contentDescription = "Log out"
                         )
                     }
                 }
@@ -50,24 +51,36 @@ fun AdminScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Xin chào, ${currentUser?.fullName ?: "Admin"}!",
+                text = "Hello, ${currentAccount?.fullName ?: "Admin"}!",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
+            if (!currentAccount?.email.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = currentAccount?.email.orEmpty(),
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Bạn đang ở giao diện quản lý hệ thống.",
+                text = "You are on the system administration page.",
                 color = Color.Gray
             )
             Spacer(modifier = Modifier.height(24.dp))
+            OutlinedButton(onClick = onBackToHomeClick) {
+                Text("Go to Store Home")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = {
-                    authViewModel.logout()
+                    accountViewModel.logout()
                     onLogoutClick()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
             ) {
-                Text("Đăng xuất về trang chủ")
+                Text("Log out to Home")
             }
         }
     }

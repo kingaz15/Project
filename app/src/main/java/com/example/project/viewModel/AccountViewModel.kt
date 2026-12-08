@@ -1,14 +1,16 @@
-
 package com.example.project.viewModel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.project.data.account.AccountRepository
+import com.example.project.data.account.SessionManager
+import com.example.project.data.database.DatabaseSeeder
 import com.example.project.model.Account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -17,48 +19,71 @@ class AccountViewModel(
 ) : AndroidViewModel(application) {
 
     private val repository = AccountRepository(application)
+    private val sessionManager = SessionManager(application)
 
-    // Current logged-in account
     private val _account = MutableStateFlow<Account?>(null)
-    val account: StateFlow<Account?> = _account
+    val account: StateFlow<Account?> = _account.asStateFlow()
 
-    // Loading state
     private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    // Message state
     private val _message = MutableStateFlow("")
-    val message: StateFlow<String> = _message
+    val message: StateFlow<String> = _message.asStateFlow()
 
-    // ==============================
-    // REGISTER
-    // ==============================
+    init {
+        restoreSession()
+    }
+
+    private fun restoreSession() {
+        viewModelScope.launch {
+            try {
+                val restoredAccount = withContext(Dispatchers.IO) {
+                    DatabaseSeeder.seedIfNeeded(getApplication())
+                    val savedAccountId = sessionManager.getSavedAccountId() ?: return@withContext null
+                    val loaded = repository.getProfile(savedAccountId)
+                    if (loaded != null && loaded.isActive) {
+                        loaded
+                    } else {
+                        sessionManager.clearSession()
+                        null
+                    }
+                }
+                _account.value = restoredAccount
+            } catch (e: Exception) {
+                _message.value = "Error to restore user data: ${e.message}"
+            }
+        }
+    }
 
     fun register(
         username: String,
         email: String,
         password: String,
-        fullName: String
+        fullName: String,
+        phone: String = "",
+        defaultAddress: String = ""
     ) {
         viewModelScope.launch {
             _isLoading.value = true
 
             try {
                 val result = withContext(Dispatchers.IO) {
+                    DatabaseSeeder.seedIfNeeded(getApplication())
                     repository.register(
-                        username,
-                        email,
-                        password,
-                        fullName
+                        username = username,
+                        email = email,
+                        password = password,
+                        fullName = fullName,
+                        phone = phone,
+                        defaultAddress = defaultAddress
                     )
                 }
 
                 _message.value = if (result > 0) {
                     "Registration successful"
                 } else {
-                    "Registration failed. Please check your information."
+                    "Registration failed. Please check your information (Atleast 8 characters)."
                 }
-
             } catch (e: Exception) {
                 _message.value = "Registration error: ${e.message}"
             } finally {
@@ -67,33 +92,32 @@ class AccountViewModel(
         }
     }
 
-    // ==============================
-    // LOGIN
-    // ==============================
-
     fun login(
         usernameOrEmail: String,
-        password: String
+        password: String,
+        onResult: ((Account?) -> Unit)? = null
     ) {
         viewModelScope.launch {
             _isLoading.value = true
 
             try {
                 val result = withContext(Dispatchers.IO) {
+                    DatabaseSeeder.seedIfNeeded(getApplication())
                     repository.login(
-                        usernameOrEmail,
-                        password
+                        usernameOrEmail = usernameOrEmail,
+                        password = password
                     )
                 }
 
-                _account.value = result
-
-                _message.value = if (result != null) {
-                    "Login successful"
+                if (result != null) {
+                    sessionManager.saveAccountId(result.id)
+                    _account.value = result
+                    _message.value = "Login successful"
                 } else {
-                    "Invalid username or password"
+                    _message.value = "Invalid username or password!"
                 }
 
+                onResult?.invoke(result)
             } catch (e: Exception) {
                 _message.value = "Login error: ${e.message}"
             } finally {
@@ -101,10 +125,6 @@ class AccountViewModel(
             }
         }
     }
-
-    // ==============================
-    // GET PROFILE
-    // ==============================
 
     fun getProfile(accountId: Int) {
         viewModelScope.launch {
@@ -122,18 +142,13 @@ class AccountViewModel(
                 } else {
                     "Account not found"
                 }
-
-            } catch (e: Exception) {
-                _message.value = "Unable to load profile"
+            } catch (_: Exception) {
+                _message.value = "Failed to load profile"
             } finally {
                 _isLoading.value = false
             }
         }
     }
-
-    // ==============================
-    // UPDATE PROFILE
-    // ==============================
 
     fun updateProfile(account: Account) {
         viewModelScope.launch {
@@ -148,9 +163,8 @@ class AccountViewModel(
                     _account.value = account
                     _message.value = "Profile updated successfully"
                 } else {
-                    _message.value = "Profile update failed"
+                    _message.value = "Failed to update profile"
                 }
-
             } catch (e: Exception) {
                 _message.value = "Update error: ${e.message}"
             } finally {
@@ -158,10 +172,6 @@ class AccountViewModel(
             }
         }
     }
-
-    // ==============================
-    // CHANGE PASSWORD
-    // ==============================
 
     fun changePassword(
         accountId: Int,
@@ -185,7 +195,6 @@ class AccountViewModel(
                 } else {
                     "Password change failed"
                 }
-
             } catch (e: Exception) {
                 _message.value = "Password error: ${e.message}"
             } finally {
@@ -193,10 +202,6 @@ class AccountViewModel(
             }
         }
     }
-
-    // ==============================
-    // DELETE ACCOUNT
-    // ==============================
 
     fun deleteAccount(accountId: Int) {
         viewModelScope.launch {
@@ -208,12 +213,12 @@ class AccountViewModel(
                 }
 
                 if (result > 0) {
+                    sessionManager.clearSession()
                     _account.value = null
                     _message.value = "Account deleted successfully"
                 } else {
                     _message.value = "Delete account failed"
                 }
-
             } catch (e: Exception) {
                 _message.value = "Delete error: ${e.message}"
             } finally {
@@ -222,18 +227,12 @@ class AccountViewModel(
         }
     }
 
-    // ==============================
-    // LOGOUT
-    // ==============================
-
     fun logout() {
+        sessionManager.clearSession()
+        repository.logout()
         _account.value = null
         _message.value = "Logged out successfully"
     }
-
-    // ==============================
-    // CLEAR MESSAGE
-    // ==============================
 
     fun clearMessage() {
         _message.value = ""

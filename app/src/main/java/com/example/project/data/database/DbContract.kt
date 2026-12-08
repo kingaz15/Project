@@ -3,7 +3,7 @@ package com.example.project.data.database
 object DbContract {
 
     const val DATABASE_NAME = "EcommerceDB.db"
-    const val DATABASE_VERSION = 1
+    const val DATABASE_VERSION = 2
 
     object AccountsTable {
         const val TABLE = "Accounts"
