@@ -18,7 +18,12 @@ class ProductRepository(
     private val dbHelper = DatabaseHelper.getInstance(context)
     private val productDao = dbHelper.productDao
 
-    fun insertProduct(product: Products): Long = productDao.insertProduct(product)
+    fun insertProduct(product: Products): Long {
+        val categoryIdsByKey = dbHelper.categoryDao
+            .getAllCategories(activeOnly = false)
+            .associate { it.nameResKey to it.id }
+        return productDao.insertProductWithCollections(product, categoryIdsByKey)
+    }
 
     fun insertProducts(products: List<Products>) = productDao.insertProducts(products)
 
@@ -38,7 +43,10 @@ class ProductRepository(
             if (mappedProducts.isEmpty()) return@withContext false
 
             val upsertedCount = productDao.upsertProducts(mappedProducts)
-            val assignedLinks = productDao.assignCollectionsForSyncedProducts(categoryIdsByKey)
+            val assignedLinks = productDao.assignCollectionsForSyncedProducts(
+                categoryIdsByKey = categoryIdsByKey,
+                forceResync = upsertedCount > 0
+            )
             upsertedCount > 0 || assignedLinks > 0
         } catch (e: CancellationException) {
             throw e

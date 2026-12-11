@@ -30,6 +30,33 @@ class ProductDao(
         return dbHelper.writableDatabase.insert(ProductsTable.TABLE, null, values)
     }
 
+    fun insertProductWithCollections(
+        product: Products,
+        categoryIdsByKey: Map<String, Int>
+    ): Long {
+        if (product.Price < 0 || product.stockQuantity < 0) return -1
+        var insertedId = -1L
+        dbHelper.writableDatabase.inTransaction { db ->
+            insertedId = db.insert(ProductsTable.TABLE, null, product.toContentValues(includeCreatedAt = true))
+            if (insertedId <= 0) return@inTransaction
+
+            val collectionIdByCode = loadActiveCollectionIds(db)
+            if (collectionIdByCode.isEmpty()) return@inTransaction
+
+            val productId = insertedId.toInt()
+            insertCollectionLinksInTransaction(
+                db = db,
+                product = product.copy(id = productId),
+                index = productId,
+                sortOrder = 100 + productId,
+                collectionIdByCode = collectionIdByCode,
+                categoryIdsByKey = categoryIdsByKey,
+                now = System.currentTimeMillis()
+            )
+        }
+        return insertedId
+    }
+
     fun insertProducts(products: List<Products>) {
         if (products.isEmpty()) return
         dbHelper.writableDatabase.inTransaction { db ->
@@ -125,33 +152,18 @@ class ProductDao(
         return null
     }
 
-    fun assignCollectionsForSyncedProducts(categoryIdsByKey: Map<String, Int>): Int {
-        val groceryId = categoryIdsByKey["cat_grocery"]
-        val beautyId = categoryIdsByKey["cat_beauty"]
-        val fashionId = categoryIdsByKey["cat_fashion"]
+    fun assignCollectionsForSyncedProducts(
+        categoryIdsByKey: Map<String, Int>,
+        forceResync: Boolean = true
+    ): Int {
         var insertedLinks = 0
 
         dbHelper.writableDatabase.inTransaction { db ->
-            val collectionIdByCode = mutableMapOf<String, Int>()
-            db.rawQuery(
-                """
-                SELECT ${CollectionsTable.COL_ID}, ${CollectionsTable.COL_CODE}
-                FROM ${CollectionsTable.TABLE}
-                WHERE ${CollectionsTable.COL_IS_ACTIVE} = 1
-                """.trimIndent(),
-                null
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val id = cursor.getIntOrDefault(CollectionsTable.COL_ID)
-                    val code = cursor.getStringOrEmpty(CollectionsTable.COL_CODE)
-                        .trim()
-                        .uppercase(Locale.ROOT)
-                    if (id > 0 && code.isNotEmpty()) {
-                        collectionIdByCode[code] = id
-                    }
-                }
+            if (!forceResync && !hasUnlinkedSyncedProducts(db)) {
+                return@inTransaction
             }
 
+            val collectionIdByCode = loadActiveCollectionIds(db)
             if (collectionIdByCode.isEmpty()) return@inTransaction
 
             val syncedProducts = mutableListOf<Products>()
@@ -170,34 +182,96 @@ class ProductDao(
 
             val now = System.currentTimeMillis()
             syncedProducts.forEachIndexed { index, product ->
-                val targetCodes = resolveCollectionCodesForProduct(
+                insertedLinks += insertCollectionLinksInTransaction(
+                    db = db,
                     product = product,
                     index = index,
-                    groceryId = groceryId,
-                    beautyId = beautyId,
-                    fashionId = fashionId
+                    sortOrder = 100 + index,
+                    collectionIdByCode = collectionIdByCode,
+                    categoryIdsByKey = categoryIdsByKey,
+                    now = now
                 )
-                targetCodes.forEach { code ->
-                    val collectionId = collectionIdByCode[code] ?: return@forEach
-                    val values = ContentValues().apply {
-                        put(ProductCollectionsTable.COL_PRODUCT_ID, product.id)
-                        put(ProductCollectionsTable.COL_COLLECTION_ID, collectionId)
-                        put(ProductCollectionsTable.COL_SORT_ORDER, 100 + index)
-                        put(ProductCollectionsTable.COL_CREATED_AT, now)
-                    }
-                    val rowId = db.insertWithOnConflict(
-                        ProductCollectionsTable.TABLE,
-                        null,
-                        values,
-                        SQLiteDatabase.CONFLICT_IGNORE
-                    )
-                    if (rowId != -1L) {
-                        insertedLinks++
-                    }
-                }
             }
         }
 
+        return insertedLinks
+    }
+
+    private fun hasUnlinkedSyncedProducts(db: SQLiteDatabase): Boolean {
+        db.rawQuery(
+            """
+            SELECT 1 FROM ${ProductsTable.TABLE} p
+            WHERE p.${ProductsTable.COL_NAME_RES_KEY} LIKE ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM ${ProductCollectionsTable.TABLE} pc
+                  WHERE pc.${ProductCollectionsTable.COL_PRODUCT_ID} = p.${ProductsTable.COL_ID}
+              )
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf("dummyjson_%")
+        ).use { cursor ->
+            return cursor.moveToFirst()
+        }
+    }
+
+    private fun loadActiveCollectionIds(db: SQLiteDatabase): Map<String, Int> {
+        val collectionIdByCode = mutableMapOf<String, Int>()
+        db.rawQuery(
+            """
+            SELECT ${CollectionsTable.COL_ID}, ${CollectionsTable.COL_CODE}
+            FROM ${CollectionsTable.TABLE}
+            WHERE ${CollectionsTable.COL_IS_ACTIVE} = 1
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getIntOrDefault(CollectionsTable.COL_ID)
+                val code = cursor.getStringOrEmpty(CollectionsTable.COL_CODE)
+                    .trim()
+                    .uppercase(Locale.ROOT)
+                if (id > 0 && code.isNotEmpty()) {
+                    collectionIdByCode[code] = id
+                }
+            }
+        }
+        return collectionIdByCode
+    }
+
+    private fun insertCollectionLinksInTransaction(
+        db: SQLiteDatabase,
+        product: Products,
+        index: Int,
+        sortOrder: Int,
+        collectionIdByCode: Map<String, Int>,
+        categoryIdsByKey: Map<String, Int>,
+        now: Long
+    ): Int {
+        var insertedLinks = 0
+        val targetCodes = resolveCollectionCodesForProduct(
+            product = product,
+            index = index,
+            groceryId = categoryIdsByKey["cat_grocery"],
+            beautyId = categoryIdsByKey["cat_beauty"],
+            fashionId = categoryIdsByKey["cat_fashion"]
+        )
+        targetCodes.forEach { code ->
+            val collectionId = collectionIdByCode[code] ?: return@forEach
+            val values = ContentValues().apply {
+                put(ProductCollectionsTable.COL_PRODUCT_ID, product.id)
+                put(ProductCollectionsTable.COL_COLLECTION_ID, collectionId)
+                put(ProductCollectionsTable.COL_SORT_ORDER, sortOrder)
+                put(ProductCollectionsTable.COL_CREATED_AT, now)
+            }
+            val rowId = db.insertWithOnConflict(
+                ProductCollectionsTable.TABLE,
+                null,
+                values,
+                SQLiteDatabase.CONFLICT_IGNORE
+            )
+            if (rowId != -1L) {
+                insertedLinks++
+            }
+        }
         return insertedLinks
     }
 

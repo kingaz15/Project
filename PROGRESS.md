@@ -10,7 +10,7 @@
 ## Active Decisions & Constraints
 - Step 1: `retrofit = 2.11.0`, `converter-gson = 2.11.0`, `io.coil-kt:coil-compose = 2.7.0`; `INTERNET` permission added.
 - Step 2: Unmapped DummyJSON category falls back to `cat_electronics` (ID `1`); `Price = (price * 25000).toInt()`, `imageKey = thumbnail`, `isLazMall = rating >= 4.5`.
-- Step 3: Idempotent sync via `nameResKey = "dummyjson_<id>"` (`upsertProducts`) + `assignCollectionsForSyncedProducts` (populates `ProductCollections` with `CONFLICT_IGNORE` for `LAZMALL`, `EVERYDAY`, `GROCERY`, `FREE_SHIPPING`, `DAILY`, `TAOBAO`); no schema change; runs on `Dispatchers.IO`.
+- Step 3: Idempotent sync via `nameResKey = "dummyjson_<id>"` (`upsertProducts`) + `assignCollectionsForSyncedProducts` (skips redundant writes via `NOT EXISTS` when `upsertedCount == 0`); `insertProductWithCollections` links Admin-created products into `ProductCollections`; `ProductViewModel` cancels stale `loadJob` on rapid filter/screen changes.
 - Step 4: `ProductThumbnail` uses Coil `AsyncImage` when `imageKey` starts with `"http"`, else `painterResource(imageResource)`.
 - Approved `ui/` files touched so far: `ui/utils/ProductDisplayUtils.kt`.
 
@@ -18,4 +18,4 @@
 - None.
 
 ## Next Step
-- Phase 1 complete (including collection linking): Verify LazMall, Taobao, Free Shipping, Daily, Everyday, Grocery on device/emulator; proceed to Phase 2 when ready.
+- Phase 1 complete & optimized: Ready for device verification or Phase 2 planning.
