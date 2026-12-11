@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.project.model.Products
 import java.util.Locale
 
@@ -33,25 +34,45 @@ fun ProductThumbnail(
     product: Products,
     modifier: Modifier = Modifier
 ) {
-    if (product.imageResource != 0) {
-        Image(
-            painter = painterResource(product.imageResource),
-            contentDescription = product.displayName(),
-            contentScale = ContentScale.Crop,
-            modifier = modifier.clip(RoundedCornerShape(8.dp))
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.ShoppingBag,
+    val imageUrl = product.imageKey.trim()
+    when {
+        imageUrl.startsWith("http", ignoreCase = true) -> {
+            val fallbackPainter = if (product.imageResource != 0) {
+                painterResource(product.imageResource)
+            } else {
+                null
+            }
+            AsyncImage(
+                model = imageUrl,
                 contentDescription = product.displayName(),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                contentScale = ContentScale.Crop,
+                error = fallbackPainter,
+                modifier = modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             )
+        }
+        product.imageResource != 0 -> {
+            Image(
+                painter = painterResource(product.imageResource),
+                contentDescription = product.displayName(),
+                contentScale = ContentScale.Crop,
+                modifier = modifier.clip(RoundedCornerShape(8.dp))
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ShoppingBag,
+                    contentDescription = product.displayName(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
