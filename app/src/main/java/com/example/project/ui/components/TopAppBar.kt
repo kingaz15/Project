@@ -1,22 +1,41 @@
 package com.example.project.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.project.R
+
+/** Màu thương hiệu dùng chung cho toàn app. */
+val EcomOrange = Color(0xFFEE4D2D)
+val EcomOrangeLight = Color(0xFFFF7337)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,80 +48,170 @@ fun ProjectTopAppBar(
     onSearchTextChange: (String) -> Unit = {},
     onLoginClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
-    onAdminClick: () -> Unit = {}
+    onAdminClick: () -> Unit = {},
+    cartCount: Int = 0,
+    onCartClick: () -> Unit = {}
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+    val focusManager = LocalFocusManager.current
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(EcomOrange, EcomOrangeLight)))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
         ) {
+            // Hàng 1: Logo + tài khoản
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.app_name),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
                 if (currentUserName == null) {
-                    TextButton(onClick = onLoginClick) {
+                    TextButton(
+                        onClick = onLoginClick,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Log in",
-                            tint = Color(0xFFEE4D2D)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Log in",
-                            color = Color(0xFFEE4D2D),
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(text = "Log in", fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50)
+                    ) {
                         Text(
-                            text = currentUserName,
-                            fontSize = 14.sp,
+                            text = "Hi, $currentUserName",
+                            color = Color.White,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 120.dp)
+                            modifier = Modifier
+                                .widthIn(max = 140.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
-                        if (isAdmin) {
-                            IconButton(onClick = onAdminClick) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = "Admin",
-                                    tint = Color(0xFFEE4D2D)
-                                )
-                            }
-                        }
-                        IconButton(onClick = onLogoutClick) {
+                    }
+                    if (isAdmin) {
+                        IconButton(onClick = onAdminClick) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                contentDescription = "Log out",
-                                tint = Color(0xFFEE4D2D)
+                                imageVector = Icons.Default.AdminPanelSettings,
+                                contentDescription = "Admin",
+                                tint = Color.White
                             )
                         }
+                    }
+                    IconButton(onClick = onLogoutClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Log out",
+                            tint = Color.White
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            SearchAppBar(
-                searchText = searchText,
-                onSearchTextChange = onSearchTextChange
-            )
+            // Hàng 2: Ô tìm kiếm bo tròn + giỏ hàng
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = EcomOrange,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BasicTextField(
+                        value = searchText,
+                        onValueChange = onSearchTextChange,
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 14.sp, color = Color(0xFF222222)),
+                        cursorBrush = SolidColor(EcomOrange),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (searchText.isEmpty()) {
+                                    Text(
+                                        text = "Search products...",
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                    if (searchText.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = Color.Gray,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { onSearchTextChange("") }
+                        )
+                    }
+                }
+
+                IconButton(onClick = onCartClick) {
+                    BadgedBox(
+                        badge = {
+                            if (cartCount > 0) {
+                                Badge(
+                                    containerColor = Color.White,
+                                    contentColor = EcomOrange
+                                ) {
+                                    Text(
+                                        text = if (cartCount > 99) "99+" else cartCount.toString(),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingCart,
+                            contentDescription = "Cart",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -112,6 +221,8 @@ fun ProjectTopAppBar(
 private fun TopAppPreview() {
     ProjectTopAppBar(
         onBackButtonClick = {},
-        modifier = Modifier
+        modifier = Modifier,
+        currentUserName = "Nguyen Van A",
+        cartCount = 5
     )
 }

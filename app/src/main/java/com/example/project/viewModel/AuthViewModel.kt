@@ -1,3 +1,4 @@
+//AuthViewModel.kt
 package com.example.project.ui.viewModel
 
 import androidx.lifecycle.ViewModel
