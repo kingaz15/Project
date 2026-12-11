@@ -2,9 +2,18 @@ package com.example.project.data.product
 
 import android.content.Context
 import com.example.project.data.database.DatabaseHelper
+import com.example.project.data.remote.DummyJsonApi
+import com.example.project.data.remote.ProductMapper
+import com.example.project.data.remote.RetrofitClient
 import com.example.project.model.Products
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-class ProductRepository(context: Context) {
+class ProductRepository(
+    context: Context,
+    private val dummyJsonApi: DummyJsonApi = RetrofitClient.dummyJsonApi
+) {
 
     private val dbHelper = DatabaseHelper.getInstance(context)
     private val productDao = dbHelper.productDao
@@ -12,6 +21,31 @@ class ProductRepository(context: Context) {
     fun insertProduct(product: Products): Long = productDao.insertProduct(product)
 
     fun insertProducts(products: List<Products>) = productDao.insertProducts(products)
+
+    suspend fun syncProductsFromApi(limit: Int = 50): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val response = dummyJsonApi.getProducts(limit = limit)
+            if (response.products.isEmpty()) return@withContext false
+
+            val categoryIdsByKey = dbHelper.categoryDao
+                .getAllCategories(activeOnly = false)
+                .associate { it.nameResKey to it.id }
+
+            val mappedProducts = ProductMapper.toProductList(
+                dtos = response.products,
+                categoryIdsByKey = categoryIdsByKey
+            )
+            if (mappedProducts.isEmpty()) return@withContext false
+
+            val upsertedCount = productDao.upsertProducts(mappedProducts)
+            val assignedLinks = productDao.assignCollectionsForSyncedProducts(categoryIdsByKey)
+            upsertedCount > 0 || assignedLinks > 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun getAllProducts(
         categoryId: Int? = null,

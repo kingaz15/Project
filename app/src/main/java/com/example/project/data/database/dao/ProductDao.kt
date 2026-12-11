@@ -3,6 +3,7 @@ package com.example.project.data.database.dao
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.project.data.database.DbContract.CollectionsTable
 import com.example.project.data.database.DbContract.ProductCollectionsTable
@@ -14,7 +15,9 @@ import com.example.project.data.database.getIntOrNull
 import com.example.project.data.database.getLongOrDefault
 import com.example.project.data.database.getStringOrEmpty
 import com.example.project.data.database.inTransaction
+import com.example.project.model.CollectionCode
 import com.example.project.model.Products
+import java.util.Locale
 
 class ProductDao(
     private val appContext: Context,
@@ -36,6 +39,166 @@ class ProductDao(
                 }
             }
         }
+    }
+
+    fun upsertProducts(products: List<Products>): Int {
+        if (products.isEmpty()) return 0
+        var changedCount = 0
+        dbHelper.writableDatabase.inTransaction { db ->
+            products.forEach { product ->
+                if (product.Price < 0 || product.stockQuantity < 0) return@forEach
+
+                val resolvedName = product.name.ifBlank {
+                    ResourceKeyResolver.stringByResIdOrEmpty(appContext, product.nameResource)
+                }.trim()
+                val resolvedNameResKey = product.nameResKey.ifBlank {
+                    ResourceKeyResolver.entryNameOrEmpty(appContext, product.nameResource)
+                }.trim()
+                val resolvedImageKey = product.imageKey.ifBlank {
+                    ResourceKeyResolver.entryNameOrEmpty(appContext, product.imageResource)
+                }.trim()
+
+                val existing = findExistingProductInTransaction(
+                    db = db,
+                    nameResKey = resolvedNameResKey,
+                    name = resolvedName
+                )
+
+                if (existing == null) {
+                    val insertedId = db.insert(
+                        ProductsTable.TABLE,
+                        null,
+                        product.toContentValues(includeCreatedAt = true)
+                    )
+                    if (insertedId > 0) {
+                        changedCount++
+                    }
+                } else {
+                    val hasChanges = existing.name != resolvedName ||
+                        existing.Price != product.Price ||
+                        existing.stockQuantity != product.stockQuantity ||
+                        existing.description != product.description ||
+                        existing.categoryId != product.categoryId ||
+                        existing.imageKey != resolvedImageKey ||
+                        existing.isLazMall != product.isLazMall ||
+                        existing.nameResKey != resolvedNameResKey
+
+                    if (hasChanges) {
+                        val updatedRows = db.update(
+                            ProductsTable.TABLE,
+                            product.copy(id = existing.id, isActive = existing.isActive)
+                                .toContentValues(includeCreatedAt = false),
+                            "${ProductsTable.COL_ID} = ?",
+                            arrayOf(existing.id.toString())
+                        )
+                        if (updatedRows > 0) {
+                            changedCount++
+                        }
+                    }
+                }
+            }
+        }
+        return changedCount
+    }
+
+    private fun findExistingProductInTransaction(
+        db: android.database.sqlite.SQLiteDatabase,
+        nameResKey: String,
+        name: String
+    ): Products? {
+        if (nameResKey.isNotBlank()) {
+            db.rawQuery(
+                "SELECT * FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME_RES_KEY} = ? LIMIT 1",
+                arrayOf(nameResKey)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) return cursor.toProduct(appContext)
+            }
+        }
+        if (name.isNotBlank()) {
+            db.rawQuery(
+                "SELECT * FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME} = ? COLLATE NOCASE LIMIT 1",
+                arrayOf(name)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) return cursor.toProduct(appContext)
+            }
+        }
+        return null
+    }
+
+    fun assignCollectionsForSyncedProducts(categoryIdsByKey: Map<String, Int>): Int {
+        val groceryId = categoryIdsByKey["cat_grocery"]
+        val beautyId = categoryIdsByKey["cat_beauty"]
+        val fashionId = categoryIdsByKey["cat_fashion"]
+        var insertedLinks = 0
+
+        dbHelper.writableDatabase.inTransaction { db ->
+            val collectionIdByCode = mutableMapOf<String, Int>()
+            db.rawQuery(
+                """
+                SELECT ${CollectionsTable.COL_ID}, ${CollectionsTable.COL_CODE}
+                FROM ${CollectionsTable.TABLE}
+                WHERE ${CollectionsTable.COL_IS_ACTIVE} = 1
+                """.trimIndent(),
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getIntOrDefault(CollectionsTable.COL_ID)
+                    val code = cursor.getStringOrEmpty(CollectionsTable.COL_CODE)
+                        .trim()
+                        .uppercase(Locale.ROOT)
+                    if (id > 0 && code.isNotEmpty()) {
+                        collectionIdByCode[code] = id
+                    }
+                }
+            }
+
+            if (collectionIdByCode.isEmpty()) return@inTransaction
+
+            val syncedProducts = mutableListOf<Products>()
+            db.rawQuery(
+                """
+                SELECT * FROM ${ProductsTable.TABLE}
+                WHERE ${ProductsTable.COL_NAME_RES_KEY} LIKE ?
+                ORDER BY ${ProductsTable.COL_ID} ASC
+                """.trimIndent(),
+                arrayOf("dummyjson_%")
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    syncedProducts.add(cursor.toProduct(appContext))
+                }
+            }
+
+            val now = System.currentTimeMillis()
+            syncedProducts.forEachIndexed { index, product ->
+                val targetCodes = resolveCollectionCodesForProduct(
+                    product = product,
+                    index = index,
+                    groceryId = groceryId,
+                    beautyId = beautyId,
+                    fashionId = fashionId
+                )
+                targetCodes.forEach { code ->
+                    val collectionId = collectionIdByCode[code] ?: return@forEach
+                    val values = ContentValues().apply {
+                        put(ProductCollectionsTable.COL_PRODUCT_ID, product.id)
+                        put(ProductCollectionsTable.COL_COLLECTION_ID, collectionId)
+                        put(ProductCollectionsTable.COL_SORT_ORDER, 100 + index)
+                        put(ProductCollectionsTable.COL_CREATED_AT, now)
+                    }
+                    val rowId = db.insertWithOnConflict(
+                        ProductCollectionsTable.TABLE,
+                        null,
+                        values,
+                        SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                    if (rowId != -1L) {
+                        insertedLinks++
+                    }
+                }
+            }
+        }
+
+        return insertedLinks
     }
 
     fun getAllProducts(
@@ -250,6 +413,35 @@ class ProductDao(
                 isActive = getBooleanInt(ProductsTable.COL_IS_ACTIVE, default = true),
                 createdAt = getLongOrDefault(ProductsTable.COL_CREATED_AT)
             )
+        }
+
+        internal fun resolveCollectionCodesForProduct(
+            product: Products,
+            index: Int,
+            groceryId: Int?,
+            beautyId: Int?,
+            fashionId: Int?
+        ): List<String> = buildList {
+            if (product.isLazMall) {
+                add(CollectionCode.LAZMALL)
+            }
+            if (product.Price <= 700_000) {
+                add(CollectionCode.EVERYDAY)
+            }
+            if (groceryId != null && product.categoryId == groceryId) {
+                add(CollectionCode.GROCERY)
+            }
+            if (product.Price >= 300_000) {
+                add(CollectionCode.FREE_SHIPPING)
+            }
+            if (index % 2 == 0) {
+                add(CollectionCode.DAILY)
+            }
+            if ((fashionId != null && product.categoryId == fashionId) ||
+                (beautyId != null && product.categoryId == beautyId)
+            ) {
+                add(CollectionCode.TAOBAO)
+            }
         }
     }
 }
