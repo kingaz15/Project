@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.project.data.database.DatabaseSeeder
 import com.example.project.data.product.ProductRepository
 import com.example.project.model.Products
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +25,9 @@ class ProductViewModel(
     private var lastCategoryId: Int? = null
     private var lastCollectionCode: String? = null
     private var lastLazMallOnly: Boolean = false
+    private var hasAttemptedRemoteSync: Boolean = false
+    private var loadJob: Job? = null
+    private var syncJob: Job? = null
 
     private val _products = MutableStateFlow<List<Products>>(emptyList())
     val products: StateFlow<List<Products>> = _products.asStateFlow()
@@ -51,8 +56,11 @@ class ProductViewModel(
         lastCollectionCode = collectionCode
         lastLazMallOnly = lazMallOnly
 
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val currentJob = coroutineContext[Job]
             _isLoading.value = true
+            var localLoaded = false
 
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -66,10 +74,47 @@ class ProductViewModel(
 
                 _products.value = result
                 applySearch(_searchQuery.value)
+                localLoaded = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Unable to load products: ${e.message}"
             } finally {
-                _isLoading.value = false
+                if (loadJob == currentJob) {
+                    _isLoading.value = false
+                }
+            }
+
+            if (localLoaded && !hasAttemptedRemoteSync) {
+                hasAttemptedRemoteSync = true
+                triggerBackgroundSync()
+            }
+        }
+    }
+
+    fun syncProducts() {
+        hasAttemptedRemoteSync = true
+        triggerBackgroundSync()
+    }
+
+    private fun triggerBackgroundSync() {
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            val hasChanges = repository.syncProductsFromApi()
+            if (hasChanges) {
+                try {
+                    val refreshed = withContext(Dispatchers.IO) {
+                        repository.getAllProducts(
+                            categoryId = lastCategoryId,
+                            collectionCode = lastCollectionCode,
+                            lazMallOnly = lastLazMallOnly
+                        )
+                    }
+                    _products.value = refreshed
+                    applySearch(_searchQuery.value)
+                } catch (_: Exception) {
+                    // Preserve already-emitted local SQLite products
+                }
             }
         }
     }
