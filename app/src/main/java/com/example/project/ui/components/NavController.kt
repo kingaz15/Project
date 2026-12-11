@@ -1,6 +1,7 @@
 package com.example.project.ui
 
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -9,6 +10,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.project.model.AccountRole
 import com.example.project.model.CollectionCode
+import com.example.project.model.Products
 import com.example.project.ui.cart.CartScreen
 import com.example.project.ui.features.LazMallScreen
 import com.example.project.ui.home.HomeScreen
@@ -16,6 +18,11 @@ import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.CartViewModel
 import com.example.project.viewModel.ProductViewModel
 
+/*
+ * Bottom navigation: Home ("home"), Categories ("collection/{code}"),
+ * Cart ("cart"), Wishlist (chưa có route).
+ * Route "login" và "admin" vẫn giữ để TopAppBar điều hướng tới.
+ */
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
@@ -39,6 +46,25 @@ fun AppNavigation() {
         cartViewModel.bindAccount(currentAccount?.id)
     }
 
+    val navigateToLogin: () -> Unit = {
+        navController.navigate("login") {
+            launchSingleTop = true
+        }
+    }
+
+    val navigateToCart: () -> Unit = {
+        navController.navigate("cart") {
+            launchSingleTop = true
+        }
+    }
+
+    val addToCart: (Products) -> Unit = { product ->
+        cartViewModel.addToCart(
+            product = product,
+            onRequireLogin = navigateToLogin
+        )
+    }
+
     NavHost(
         navController = navController,
         startDestination = "home"
@@ -55,16 +81,7 @@ fun AppNavigation() {
                 onSearchTextChange = { query ->
                     productViewModel.searchProducts(query)
                 },
-                onAddToCart = { product ->
-                    cartViewModel.addToCart(
-                        product = product,
-                        onRequireLogin = {
-                            navController.navigate("login") {
-                                launchSingleTop = true
-                            }
-                        }
-                    )
-                },
+                onAddToCart = addToCart,
                 currentUserName = currentAccount?.fullName,
                 isAdmin = isAdmin,
                 cartCount = cartCount,
@@ -73,11 +90,7 @@ fun AppNavigation() {
                     if (cartMessage != null) cartViewModel.clearMessage()
                     homeInfoMessage = null
                 },
-                onLoginClick = {
-                    navController.navigate("login") {
-                        launchSingleTop = true
-                    }
-                },
+                onLoginClick = navigateToLogin,
                 onLogoutClick = {
                     accountViewModel.logout()
                     homeInfoMessage = "Logged out"
@@ -87,6 +100,7 @@ fun AppNavigation() {
                         launchSingleTop = true
                     }
                 },
+                onCartClick = navigateToCart,
                 onCategoryClick = { category ->
                     val collectionCode = when (category.id) {
                         1 -> CollectionCode.LAZMALL
@@ -110,31 +124,27 @@ fun AppNavigation() {
         }
 
         composable("lazmall") {
-            LaunchedEffect(Unit) {
-                productViewModel.loadProducts(collectionCode = CollectionCode.LAZMALL)
+            var selectedCode by rememberSaveable { mutableStateOf(CollectionCode.LAZMALL) }
+
+            LaunchedEffect(selectedCode) {
+                productViewModel.loadProducts(collectionCode = selectedCode)
             }
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = { product ->
-                    cartViewModel.addToCart(
-                        product = product,
-                        onRequireLogin = {
-                            navController.navigate("login") {
-                                launchSingleTop = true
-                            }
-                        }
-                    )
-                },
+                onAddToCart = addToCart,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
-                screenTitle = "LazMall",
+                screenTitle = collectionTitleFor(selectedCode),
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
                 snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() }
+                onSnackbarShown = { cartViewModel.clearMessage() },
+                selectedCollectionCode = selectedCode,
+                onCollectionSelected = { code -> selectedCode = code },
+                onCartClick = navigateToCart
             )
         }
 
@@ -142,34 +152,30 @@ fun AppNavigation() {
             route = "collection/{code}",
             arguments = listOf(navArgument("code") { type = NavType.StringType })
         ) { backStackEntry ->
-            val code = backStackEntry.arguments?.getString("code") ?: CollectionCode.LAZMALL
-            val title = collectionTitleFor(code)
+            val initialCode = backStackEntry.arguments?.getString("code") ?: CollectionCode.LAZMALL
 
-            LaunchedEffect(code) {
-                productViewModel.loadProducts(collectionCode = code)
+            // Đổi danh mục bằng chip chỉ đổi state này, không điều hướng
+            var selectedCode by rememberSaveable(initialCode) { mutableStateOf(initialCode) }
+
+            LaunchedEffect(selectedCode) {
+                productViewModel.loadProducts(collectionCode = selectedCode)
             }
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = { product ->
-                    cartViewModel.addToCart(
-                        product = product,
-                        onRequireLogin = {
-                            navController.navigate("login") {
-                                launchSingleTop = true
-                            }
-                        }
-                    )
-                },
+                onAddToCart = addToCart,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
-                screenTitle = title,
+                screenTitle = collectionTitleFor(selectedCode),
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
                 snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() }
+                onSnackbarShown = { cartViewModel.clearMessage() },
+                selectedCollectionCode = selectedCode,
+                onCollectionSelected = { code -> selectedCode = code },
+                onCartClick = navigateToCart
             )
         }
 
@@ -184,11 +190,7 @@ fun AppNavigation() {
                 cartViewModel = cartViewModel,
                 currentAccount = currentAccount,
                 onBackButtonClick = { navController.popBackStack() },
-                onLoginClick = {
-                    navController.navigate("login") {
-                        launchSingleTop = true
-                    }
-                },
+                onLoginClick = navigateToLogin,
                 onOrderPlaced = {
                     productViewModel.refreshProducts()
                 },
@@ -220,6 +222,7 @@ fun AppNavigation() {
         composable("admin") {
             AdminScreen(
                 accountViewModel = accountViewModel,
+                productViewModel = productViewModel,
                 onBackToHomeClick = {
                     navController.navigate("home") {
                         launchSingleTop = true

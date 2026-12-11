@@ -1,24 +1,53 @@
 package com.example.project.ui
 
+import android.util.Patterns
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.project.R
 import com.example.project.model.AccountRole
+import com.example.project.ui.components.EcomOrange
+import com.example.project.ui.components.EcomOrangeLight
 import com.example.project.viewModel.AccountViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val REGISTER_SUCCESS_MESSAGE = "Registration successful"
+private val SuccessGreen = Color(0xFF2E7D32)
+
 @Composable
 fun LoginScreen(
     accountViewModel: AccountViewModel,
@@ -26,165 +55,491 @@ fun LoginScreen(
     onLoginSuccessUser: () -> Unit,
     onLoginSuccessAdmin: () -> Unit
 ) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
     val isLoading by accountViewModel.isLoading.collectAsState()
-    val shopeeOrange = Color(0xFFEE4D2D)
+    val vmMessage by accountViewModel.message.collectAsState()
+    val focusManager = LocalFocusManager.current
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Log In") },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                }
-            )
+    var isLoginTab by rememberSaveable { mutableStateOf(true) }
+
+    // Login fields
+    var loginId by rememberSaveable { mutableStateOf("") }
+    var loginPassword by remember { mutableStateOf("") }
+
+    // Register fields
+    var regFullName by rememberSaveable { mutableStateOf("") }
+    var regUsername by rememberSaveable { mutableStateOf("") }
+    var regEmail by rememberSaveable { mutableStateOf("") }
+    var regPhone by rememberSaveable { mutableStateOf("") }
+    var regPassword by remember { mutableStateOf("") }
+    var regConfirmPassword by remember { mutableStateOf("") }
+
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
+    var awaitingRegister by remember { mutableStateOf(false) }
+    var awaitingLogin by remember { mutableStateOf(false) }
+
+    // Theo dõi kết quả register()/lỗi login() từ AccountViewModel.message
+    LaunchedEffect(vmMessage, isLoading) {
+        if (isLoading || vmMessage.isBlank()) return@LaunchedEffect
+
+        if (awaitingRegister) {
+            awaitingRegister = false
+            if (vmMessage == REGISTER_SUCCESS_MESSAGE) {
+                successMessage = "Account created! Please log in."
+                errorMessage = null
+                loginId = regUsername.trim()
+                loginPassword = ""
+                regFullName = ""
+                regUsername = ""
+                regEmail = ""
+                regPhone = ""
+                regPassword = ""
+                regConfirmPassword = ""
+                isLoginTab = true
+            } else {
+                errorMessage = vmMessage
+            }
+            accountViewModel.clearMessage()
+        } else if (awaitingLogin && vmMessage.startsWith("Login error")) {
+            awaitingLogin = false
+            errorMessage = vmMessage
+            accountViewModel.clearMessage()
         }
-    ) { innerPadding ->
+    }
+
+    fun switchTab(toLogin: Boolean) {
+        isLoginTab = toLogin
+        errorMessage = null
+        successMessage = null
+    }
+
+    fun submitLogin() {
+        focusManager.clearFocus()
+        val id = loginId.trim()
+        errorMessage = when {
+            id.isEmpty() -> "Please enter your username or email"
+            id.contains("@") && !Patterns.EMAIL_ADDRESS.matcher(id).matches() -> "Invalid email format"
+            loginPassword.isEmpty() -> "Please enter your password"
+            loginPassword.length < 8 -> "Password must be at least 8 characters"
+            else -> null
+        }
+        if (errorMessage != null) return
+
+        successMessage = null
+        awaitingLogin = true
+        accountViewModel.clearMessage()
+        accountViewModel.login(id, loginPassword) { account ->
+            awaitingLogin = false
+            if (account != null) {
+                errorMessage = null
+                if (account.role == AccountRole.ADMIN) {
+                    onLoginSuccessAdmin()
+                } else {
+                    onLoginSuccessUser()
+                }
+            } else {
+                errorMessage = "Incorrect username or password!"
+            }
+        }
+    }
+
+    fun submitRegister() {
+        focusManager.clearFocus()
+        val fullName = regFullName.trim()
+        val username = regUsername.trim()
+        val email = regEmail.trim()
+        val phone = regPhone.trim()
+
+        errorMessage = when {
+            fullName.isEmpty() -> "Please enter your full name"
+            username.length < 3 -> "Username must be at least 3 characters"
+            username.contains(" ") -> "Username must not contain spaces"
+            email.isEmpty() -> "Please enter your email"
+            !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Invalid email format"
+            phone.isNotEmpty() && !phone.matches(Regex("^0\\d{9,10}$")) ->
+                "Phone number must start with 0 and have 10-11 digits"
+            regPassword.length < 8 -> "Password must be at least 8 characters"
+            regPassword != regConfirmPassword -> "Passwords do not match"
+            else -> null
+        }
+        if (errorMessage != null) return
+
+        successMessage = null
+        awaitingRegister = true
+        accountViewModel.clearMessage()
+        accountViewModel.register(
+            username = username,
+            email = email,
+            password = regPassword,
+            fullName = fullName,
+            phone = phone
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF5F5F5))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .background(Brush.verticalGradient(listOf(EcomOrange, EcomOrangeLight)))
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
         ) {
-            Surface(
-                color = shopeeOrange,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.size(72.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "L",
-                        color = Color.White,
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            IconButton(onClick = onBackClick) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            OutlinedTextField(
-                value = username,
-                onValueChange = {
-                    username = it
-                    errorMessage = null
-                },
-                label = { Text("Username or Email") },
-                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                singleLine = true,
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    errorMessage = null
-                },
-                label = { Text("Password (at least 8 characters)") },
-                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (errorMessage != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(68.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "L",
+                            color = EcomOrange,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = errorMessage!!,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 14.sp
+                    text = stringResource(R.string.app_name),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isLoginTab) "Welcome back! Log in to continue shopping"
+                    else "Create an account to start shopping",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.sp
                 )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            Button(
-                onClick = {
-                    if (username.isBlank() || password.isEmpty()) {
-                        errorMessage = "Please enter username and password!"
-                        return@Button
-                    }
-                    accountViewModel.login(username, password) { account ->
-                        if (account != null) {
-                            errorMessage = null
-                            if (account.role == AccountRole.ADMIN) {
-                                onLoginSuccessAdmin()
-                            } else {
-                                onLoginSuccessUser()
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    // Tab switcher
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF2F2F2))
+                            .padding(4.dp)
+                    ) {
+                        listOf("Log In" to true, "Sign Up" to false).forEach { (label, loginTab) ->
+                            val selected = isLoginTab == loginTab
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) Color.White else Color.Transparent)
+                                    .clickable(enabled = !isLoading) { switchTab(loginTab) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) EcomOrange else Color.Gray,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
                             }
-                        } else {
-                            errorMessage = "Incorrect username or password!"
                         }
                     }
-                },
-                enabled = !isLoading,
-                colors = ButtonDefaults.buttonColors(containerColor = shopeeOrange),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp)
-                    )
-                } else {
-                    Text("LOG IN", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    if (isLoginTab) {
+                        AuthTextField(
+                            value = loginId,
+                            onValueChange = { loginId = it; errorMessage = null },
+                            label = "Username or Email",
+                            icon = Icons.Default.Person,
+                            enabled = !isLoading
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        AuthTextField(
+                            value = loginPassword,
+                            onValueChange = { loginPassword = it; errorMessage = null },
+                            label = "Password",
+                            icon = Icons.Default.Lock,
+                            enabled = !isLoading,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            imeAction = ImeAction.Done,
+                            onImeDone = { submitLogin() }
+                        )
+                    } else {
+                        AuthTextField(
+                            value = regFullName,
+                            onValueChange = { regFullName = it; errorMessage = null },
+                            label = "Full name",
+                            icon = Icons.Default.Badge,
+                            enabled = !isLoading
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AuthTextField(
+                            value = regUsername,
+                            onValueChange = { regUsername = it; errorMessage = null },
+                            label = "Username",
+                            icon = Icons.Default.AccountCircle,
+                            enabled = !isLoading
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AuthTextField(
+                            value = regEmail,
+                            onValueChange = { regEmail = it; errorMessage = null },
+                            label = "Email",
+                            icon = Icons.Default.Email,
+                            enabled = !isLoading,
+                            keyboardType = KeyboardType.Email
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AuthTextField(
+                            value = regPhone,
+                            onValueChange = { input ->
+                                regPhone = input.filter { it.isDigit() }.take(11)
+                                errorMessage = null
+                            },
+                            label = "Phone (optional)",
+                            icon = Icons.Default.Phone,
+                            enabled = !isLoading,
+                            keyboardType = KeyboardType.Phone
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AuthTextField(
+                            value = regPassword,
+                            onValueChange = { regPassword = it; errorMessage = null },
+                            label = "Password (at least 8 characters)",
+                            icon = Icons.Default.Lock,
+                            enabled = !isLoading,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AuthTextField(
+                            value = regConfirmPassword,
+                            onValueChange = { regConfirmPassword = it; errorMessage = null },
+                            label = "Confirm password",
+                            icon = Icons.Default.Lock,
+                            enabled = !isLoading,
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                            imeAction = ImeAction.Done,
+                            onImeDone = { submitRegister() }
+                        )
+                    }
+
+                    errorMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        StatusMessage(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            icon = Icons.Default.ErrorOutline
+                        )
+                    }
+
+                    successMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        StatusMessage(
+                            text = message,
+                            color = SuccessGreen,
+                            icon = Icons.Default.CheckCircle
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Button(
+                        onClick = { if (isLoginTab) submitLogin() else submitRegister() },
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(containerColor = EcomOrange),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Text(
+                                text = if (isLoginTab) "LOG IN" else "CREATE ACCOUNT",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (isLoginTab) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Quick fill test account (SQLite):",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    loginId = "user"
+                                    loginPassword = "user1234"
+                                    errorMessage = null
+                                },
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("User Account", color = EcomOrange)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    loginId = "admin"
+                                    loginPassword = "admin123"
+                                    errorMessage = null
+                                },
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Admin Account", color = EcomOrange)
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text("Quick fill test account (SQLite):", fontSize = 13.sp, color = Color.Gray)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.Center
             ) {
-                OutlinedButton(
-                    onClick = {
-                        username = "user"
-                        password = "user1234"
-                        errorMessage = null
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("User Account")
-                }
+                Text(
+                    text = if (isLoginTab) "Don't have an account? " else "Already have an account? ",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = if (isLoginTab) "Sign up" else "Log in",
+                    color = EcomOrange,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable(enabled = !isLoading) { switchTab(!isLoginTab) }
+                )
+            }
 
-                OutlinedButton(
-                    onClick = {
-                        username = "admin"
-                        password = "admin123"
-                        errorMessage = null
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Admin Account")
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun AuthTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    isPassword: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+    onImeDone: () -> Unit = {}
+) {
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        leadingIcon = { Icon(imageVector = icon, contentDescription = null) },
+        trailingIcon = if (isPassword) {
+            {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff
+                        else Icons.Default.Visibility,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                    )
                 }
             }
-        }
+        } else {
+            null
+        },
+        visualTransformation = if (isPassword && !passwordVisible) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onDone = { onImeDone() }),
+        singleLine = true,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = EcomOrange,
+            focusedLabelColor = EcomOrange,
+            focusedLeadingIconColor = EcomOrange,
+            cursorColor = EcomOrange
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun StatusMessage(text: String, color: Color, icon: ImageVector) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = text, color = color, fontSize = 13.sp)
     }
 }
