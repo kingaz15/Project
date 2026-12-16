@@ -1,7 +1,13 @@
-package com.example.project.ui
+package com.example.project.ui.components
 
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -11,17 +17,23 @@ import androidx.navigation.navArgument
 import com.example.project.model.AccountRole
 import com.example.project.model.CollectionCode
 import com.example.project.model.Products
+import com.example.project.ui.AdminScreen
+import com.example.project.ui.LoginScreen
+import com.example.project.ui.buyer.BuyerOrdersScreen
 import com.example.project.ui.cart.CartScreen
 import com.example.project.ui.features.LazMallScreen
 import com.example.project.ui.home.HomeScreen
+import com.example.project.ui.vendor.VendorScreen
+import com.example.project.ui.wishlist.WishlistScreen
 import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.CartViewModel
 import com.example.project.viewModel.ProductViewModel
+import com.example.project.viewModel.WishlistViewModel
 
-/*
- * Bottom navigation: Home ("home"), Categories ("collection/{code}"),
- * Cart ("cart"), Wishlist (chưa có route).
- * Route "login" và "admin" vẫn giữ để TopAppBar điều hướng tới.
+/**
+ * Root Compose navigation host wiring shared ViewModels and routing across storefront (`home`,
+ * `lazmall`, `collection/{code}`), shopping (`wishlist`, `cart`, `orders`), authentication (`login`),
+ * and role-specific dashboards (`vendor`, `admin`).
  */
 @Composable
 fun AppNavigation() {
@@ -29,6 +41,7 @@ fun AppNavigation() {
     val accountViewModel: AccountViewModel = viewModel()
     val productViewModel: ProductViewModel = viewModel()
     val cartViewModel: CartViewModel = viewModel()
+    val wishlistViewModel: WishlistViewModel = viewModel()
 
     val currentAccount by accountViewModel.account.collectAsState()
     val allProducts by productViewModel.products.collectAsState()
@@ -38,12 +51,19 @@ fun AppNavigation() {
     val cartCount by cartViewModel.totalQuantity.collectAsState()
     val cartMessage by cartViewModel.message.collectAsState()
 
+    val wishlistItems by wishlistViewModel.items.collectAsState()
+    val wishlistIds by wishlistViewModel.wishlistIds.collectAsState()
+    val isWishlistLoading by wishlistViewModel.isLoading.collectAsState()
+    val wishlistMessage by wishlistViewModel.message.collectAsState()
+
     var homeInfoMessage by remember { mutableStateOf<String?>(null) }
 
     val isAdmin = currentAccount?.role == AccountRole.ADMIN
+    val isVendor = currentAccount?.role == AccountRole.VENDOR
 
     LaunchedEffect(currentAccount?.id) {
         cartViewModel.bindAccount(currentAccount?.id)
+        wishlistViewModel.bindAccount(currentAccount?.id)
     }
 
     val navigateToLogin: () -> Unit = {
@@ -58,11 +78,38 @@ fun AppNavigation() {
         }
     }
 
-    val addToCart: (Products) -> Unit = { product ->
+    // Stores selected variant label (e.g., "Size: M, Color: Black") into CartItems.variant_label
+    val addToCartWithOptions: (Products, Int, String) -> Unit = { product, quantity, variantLabel ->
         cartViewModel.addToCart(
+            product = product,
+            quantity = quantity,
+            variantLabel = variantLabel,
+            onRequireLogin = navigateToLogin
+        )
+    }
+
+    // Buy Now: adds the chosen variant/quantity, selects only that cart line, then navigates to cart
+    val buyNow: (Products, Int, String) -> Unit = { product, quantity, variantLabel ->
+        cartViewModel.buyNow(
+            product = product,
+            quantity = quantity,
+            variantLabel = variantLabel,
+            onRequireLogin = navigateToLogin,
+            onReady = navigateToCart
+        )
+    }
+
+    val toggleWishlist: (Products) -> Unit = { product ->
+        wishlistViewModel.toggleWishlist(
             product = product,
             onRequireLogin = navigateToLogin
         )
+    }
+
+    val clearAllMessages: () -> Unit = {
+        cartViewModel.clearMessage()
+        wishlistViewModel.clearMessage()
+        homeInfoMessage = null
     }
 
     NavHost(
@@ -81,15 +128,16 @@ fun AppNavigation() {
                 onSearchTextChange = { query ->
                     productViewModel.searchProducts(query)
                 },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist,
                 currentUserName = currentAccount?.fullName,
                 isAdmin = isAdmin,
+                isVendor = isVendor,
                 cartCount = cartCount,
-                snackbarMessage = cartMessage ?: homeInfoMessage,
-                onSnackbarShown = {
-                    if (cartMessage != null) cartViewModel.clearMessage()
-                    homeInfoMessage = null
-                },
+                snackbarMessage = cartMessage ?: wishlistMessage ?: homeInfoMessage,
+                onSnackbarShown = clearAllMessages,
                 onLoginClick = navigateToLogin,
                 onLogoutClick = {
                     accountViewModel.logout()
@@ -97,6 +145,16 @@ fun AppNavigation() {
                 },
                 onAdminClick = {
                     navController.navigate("admin") {
+                        launchSingleTop = true
+                    }
+                },
+                onVendorClick = {
+                    navController.navigate("vendor") {
+                        launchSingleTop = true
+                    }
+                },
+                onOrdersClick = {
+                    navController.navigate("orders") {
                         launchSingleTop = true
                     }
                 },
@@ -132,7 +190,8 @@ fun AppNavigation() {
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
@@ -140,11 +199,13 @@ fun AppNavigation() {
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
-                snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() },
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages,
                 selectedCollectionCode = selectedCode,
                 onCollectionSelected = { code -> selectedCode = code },
-                onCartClick = navigateToCart
+                onCartClick = navigateToCart,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist
             )
         }
 
@@ -153,8 +214,6 @@ fun AppNavigation() {
             arguments = listOf(navArgument("code") { type = NavType.StringType })
         ) { backStackEntry ->
             val initialCode = backStackEntry.arguments?.getString("code") ?: CollectionCode.LAZMALL
-
-            // Đổi danh mục bằng chip chỉ đổi state này, không điều hướng
             var selectedCode by rememberSaveable(initialCode) { mutableStateOf(initialCode) }
 
             LaunchedEffect(selectedCode) {
@@ -163,7 +222,8 @@ fun AppNavigation() {
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
@@ -171,11 +231,42 @@ fun AppNavigation() {
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
-                snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() },
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages,
                 selectedCollectionCode = selectedCode,
                 onCollectionSelected = { code -> selectedCode = code },
-                onCartClick = navigateToCart
+                onCartClick = navigateToCart,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist
+            )
+        }
+
+        composable("wishlist") {
+            LaunchedEffect(Unit) {
+                wishlistViewModel.loadWishlist()
+            }
+
+            WishlistScreen(
+                navController = navController,
+                items = wishlistItems,
+                wishlistIds = wishlistIds,
+                isLoading = isWishlistLoading,
+                isLoggedIn = currentAccount != null,
+                isAdmin = isAdmin,
+                cartCount = cartCount,
+                onBackButtonClick = {
+                    val popped = navController.popBackStack()
+                    if (!popped) {
+                        navController.navigate("home") { launchSingleTop = true }
+                    }
+                },
+                onLoginClick = navigateToLogin,
+                onCartClick = navigateToCart,
+                onToggleWishlist = toggleWishlist,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages
             )
         }
 
@@ -198,6 +289,16 @@ fun AppNavigation() {
             )
         }
 
+        // Buyer post-purchase screen: order history, cancellations, disputes, and shop support chat
+        composable("orders") {
+            BuyerOrdersScreen(
+                currentAccount = currentAccount,
+                onBackClick = { navController.popBackStack() },
+                onLoginClick = navigateToLogin
+            )
+        }
+
+        // Authentication screen redirecting each account role to its dedicated destination
         composable("login") {
             LoginScreen(
                 accountViewModel = accountViewModel,
@@ -210,6 +311,12 @@ fun AppNavigation() {
                         }
                     }
                 },
+                onLoginSuccessVendor = {
+                    navController.navigate("vendor") {
+                        popUpTo("login") { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 onLoginSuccessAdmin = {
                     navController.navigate("admin") {
                         popUpTo("login") { inclusive = true }
@@ -219,10 +326,10 @@ fun AppNavigation() {
             )
         }
 
-        composable("admin") {
-            AdminScreen(
+        // Seller dashboard for VENDOR accounts (inventory, orders, shop profile, vouchers, payouts, chat)
+        composable("vendor") {
+            VendorScreen(
                 accountViewModel = accountViewModel,
-                productViewModel = productViewModel,
                 onBackToHomeClick = {
                     navController.navigate("home") {
                         launchSingleTop = true
@@ -233,6 +340,27 @@ fun AppNavigation() {
                         popUpTo("home") { inclusive = true }
                         launchSingleTop = true
                     }
+                }
+            )
+        }
+
+        // Platform governance dashboard for ADMIN accounts; triggers catalog refresh on moderation edits
+        composable("admin") {
+            AdminScreen(
+                accountViewModel = accountViewModel,
+                onBackToHomeClick = {
+                    navController.navigate("home") {
+                        launchSingleTop = true
+                    }
+                },
+                onLogoutClick = {
+                    navController.navigate("home") {
+                        popUpTo("home") { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onDataChanged = {
+                    productViewModel.refreshProducts()
                 }
             )
         }
