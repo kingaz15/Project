@@ -15,14 +15,16 @@ class OrderRepository(context: Context) {
 
     private val orderDao = DatabaseHelper.getInstance(context).orderDao
 
+    /** Đặt hàng từ các dòng giỏ đã chọn; variantLabel của từng dòng được chép sang OrderItems. */
     fun placeOrderFromCart(request: CheckoutRequest): OrderPlacementResult =
         orderDao.placeOrderFromCart(request)
 
     fun placeDirectOrder(
         request: CheckoutRequest,
         productId: Int,
-        quantity: Int
-    ): OrderPlacementResult = orderDao.placeDirectOrder(request, productId, quantity)
+        quantity: Int,
+        variantLabel: String = ""
+    ): OrderPlacementResult = orderDao.placeDirectOrder(request, productId, quantity, variantLabel)
 
     fun getOrdersByAccount(
         accountId: Int,

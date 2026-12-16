@@ -103,9 +103,13 @@ class CartViewModel(
         }
     }
 
+    /**
+     * Thêm vào giỏ kèm phân loại. Cùng sản phẩm nhưng khác [variantLabel] sẽ là các dòng riêng.
+     */
     fun addToCart(
         product: Products,
         quantity: Int = 1,
+        variantLabel: String = "",
         onRequireLogin: () -> Unit = {}
     ) {
         val accountId = currentAccountId
@@ -118,10 +122,15 @@ class CartViewModel(
         viewModelScope.launch {
             try {
                 val (added, items, totalQty) = withContext(Dispatchers.IO) {
-                    val ok = cartRepository.addToCart(accountId, product.id, quantity)
+                    val id = cartRepository.addToCartReturningId(
+                        accountId = accountId,
+                        productId = product.id,
+                        quantity = quantity,
+                        variantLabel = variantLabel
+                    )
                     val refreshed = cartRepository.getCart(accountId)
                     val qty = cartRepository.getTotalQuantity(accountId)
-                    Triple(ok, refreshed, qty)
+                    Triple(id > 0L, refreshed, qty)
                 }
                 applyCartSnapshot(items, totalQty)
                 refreshAvailableVouchers(items)
@@ -138,20 +147,68 @@ class CartViewModel(
         }
     }
 
+    /**
+     * Mua ngay: thêm (kèm phân loại + số lượng), bỏ chọn mọi dòng khác, chỉ chọn đúng dòng vừa thêm,
+     * rồi gọi [onReady] (NavController dùng để chuyển sang CartScreen). Thất bại thì không gọi [onReady].
+     */
+    fun buyNow(
+        product: Products,
+        quantity: Int = 1,
+        variantLabel: String = "",
+        onRequireLogin: () -> Unit = {},
+        onReady: () -> Unit = {}
+    ) {
+        val accountId = currentAccountId
+        if (accountId == null || accountId <= 0) {
+            _message.value = "Please log in to buy products"
+            onRequireLogin()
+            return
+        }
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val (ok, items, totalQty) = withContext(Dispatchers.IO) {
+                    val id = cartRepository.addToCartReturningId(
+                        accountId = accountId,
+                        productId = product.id,
+                        quantity = quantity,
+                        variantLabel = variantLabel
+                    )
+                    val selected = id > 0L && cartRepository.selectOnly(accountId, id.toInt())
+                    val refreshed = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    Triple(selected, refreshed, qty)
+                }
+                applyCartSnapshot(items, totalQty)
+                if (ok) {
+                    onReady()
+                } else {
+                    _message.value = "Exceeds stock quantity or product is unavailable"
+                }
+            } catch (e: Exception) {
+                _message.value = "Error: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
     fun incrementQuantity(item: CartItemWithProduct) {
-        updateQuantity(item.product.id, item.cartItem.quantity + 1)
+        updateQuantity(item.cartItem.id, item.cartItem.quantity + 1)
     }
 
     fun decrementQuantity(item: CartItemWithProduct) {
-        updateQuantity(item.product.id, item.cartItem.quantity - 1)
+        updateQuantity(item.cartItem.id, item.cartItem.quantity - 1)
     }
 
-    fun updateQuantity(productId: Int, newQuantity: Int) {
+    /** [cartItemId] là id dòng giỏ hàng (CartItem.id), không phải productId. */
+    fun updateQuantity(cartItemId: Int, newQuantity: Int) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             try {
                 val (updated, items, totalQty) = withContext(Dispatchers.IO) {
-                    val ok = cartRepository.updateQuantity(accountId, productId, newQuantity)
+                    val ok = cartRepository.updateQuantity(accountId, cartItemId, newQuantity)
                     val refreshed = cartRepository.getCart(accountId)
                     val qty = cartRepository.getTotalQuantity(accountId)
                     Triple(ok, refreshed, qty)
@@ -168,11 +225,11 @@ class CartViewModel(
         }
     }
 
-    fun setItemSelected(productId: Int, isSelected: Boolean) {
+    fun setItemSelected(cartItemId: Int, isSelected: Boolean) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             val (items, totalQty) = withContext(Dispatchers.IO) {
-                cartRepository.setItemSelected(accountId, productId, isSelected)
+                cartRepository.setItemSelected(accountId, cartItemId, isSelected)
                 cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
             }
             applyCartSnapshot(items, totalQty)
@@ -190,11 +247,11 @@ class CartViewModel(
         }
     }
 
-    fun removeFromCart(productId: Int) {
+    fun removeFromCart(cartItemId: Int) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             val (items, totalQty) = withContext(Dispatchers.IO) {
-                cartRepository.removeFromCart(accountId, productId)
+                cartRepository.removeFromCart(accountId, cartItemId)
                 cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
             }
             applyCartSnapshot(items, totalQty)

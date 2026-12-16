@@ -1,3 +1,4 @@
+//ProductDisplayUtils.kt
 package com.example.project.ui.utils
 
 import androidx.compose.foundation.Image

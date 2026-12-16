@@ -14,30 +14,44 @@ class CartRepository(context: Context) {
     fun addToCart(
         accountId: Int,
         productId: Int,
-        quantity: Int = 1
-    ): Boolean = cartDao.addOrIncrement(accountId, productId, quantity)
+        quantity: Int = 1,
+        variantLabel: String = ""
+    ): Boolean = cartDao.addOrIncrement(accountId, productId, quantity, variantLabel)
+
+    /** Trả về id dòng giỏ hàng (> 0) hoặc -1 nếu thất bại. */
+    fun addToCartReturningId(
+        accountId: Int,
+        productId: Int,
+        quantity: Int = 1,
+        variantLabel: String = ""
+    ): Long = cartDao.addOrIncrementReturningId(accountId, productId, quantity, variantLabel)
 
     fun updateQuantity(
         accountId: Int,
-        productId: Int,
+        cartItemId: Int,
         quantity: Int
-    ): Boolean = cartDao.updateQuantity(accountId, productId, quantity)
+    ): Boolean = cartDao.updateQuantityById(accountId, cartItemId, quantity)
 
     fun setItemSelected(
         accountId: Int,
-        productId: Int,
+        cartItemId: Int,
         isSelected: Boolean
-    ): Boolean = cartDao.setItemSelected(accountId, productId, isSelected)
+    ): Boolean = cartDao.setItemSelectedById(accountId, cartItemId, isSelected)
 
     fun setAllSelected(
         accountId: Int,
         isSelected: Boolean
     ): Int = cartDao.setAllSelected(accountId, isSelected)
 
+    fun selectOnly(
+        accountId: Int,
+        cartItemId: Int
+    ): Boolean = cartDao.selectOnly(accountId, cartItemId)
+
     fun removeFromCart(
         accountId: Int,
-        productId: Int
-    ): Int = cartDao.removeItem(accountId, productId)
+        cartItemId: Int
+    ): Int = cartDao.removeItemById(accountId, cartItemId)
 
     fun clearCart(accountId: Int): Int = cartDao.clearCart(accountId)
 
