@@ -23,13 +23,19 @@ import java.util.UUID
 
 class OrderDao(private val dbHelper: SQLiteOpenHelper) {
 
+    /**
+     * Một dòng sẽ trở thành một OrderItem.
+     * cartItemId = id dòng giỏ hàng (0 nếu là đơn mua trực tiếp, không đi qua giỏ).
+     */
     private data class PendingLineItem(
+        val cartItemId: Int,
         val productId: Int,
         val productName: String,
         val imageKey: String,
         val unitPrice: Int,
         val availableStock: Int,
-        val quantity: Int
+        val quantity: Int,
+        val variantLabel: String
     )
 
     fun placeOrderFromCart(request: CheckoutRequest): OrderPlacementResult {
@@ -57,12 +63,15 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                            p.${ProductsTable.COL_PRICE},
                            p.${ProductsTable.COL_STOCK_QUANTITY},
                            p.${ProductsTable.COL_IS_ACTIVE},
-                           c.${CartItemsTable.COL_QUANTITY}
+                           c.${CartItemsTable.COL_QUANTITY},
+                           c.${CartItemsTable.COL_ID},
+                           c.${CartItemsTable.COL_VARIANT_LABEL}
                     FROM ${CartItemsTable.TABLE} c
                     INNER JOIN ${ProductsTable.TABLE} p
                         ON p.${ProductsTable.COL_ID} = c.${CartItemsTable.COL_PRODUCT_ID}
                     WHERE c.${CartItemsTable.COL_ACCOUNT_ID} = ?
                     $selectedFilter
+                    ORDER BY c.${CartItemsTable.COL_ID} ASC
                     """.trimIndent(),
                     arrayOf(request.accountId.toString())
                 ).use { cursor ->
@@ -71,12 +80,15 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                         val stock = if (isActive) cursor.getInt(4) else 0
                         pendingItems.add(
                             PendingLineItem(
+                                cartItemId = cursor.getInt(7),
                                 productId = cursor.getInt(0),
-                                productName = cursor.getString(1).ifBlank { "Product #${cursor.getInt(0)}" },
-                                imageKey = cursor.getString(2),
+                                productName = (cursor.getString(1) ?: "")
+                                    .ifBlank { "Product #${cursor.getInt(0)}" },
+                                imageKey = cursor.getString(2) ?: "",
                                 unitPrice = cursor.getInt(3),
                                 availableStock = stock,
-                                quantity = cursor.getInt(6)
+                                quantity = cursor.getInt(6),
+                                variantLabel = cursor.getString(8) ?: ""
                             )
                         )
                     }
@@ -88,19 +100,14 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
 
                 val result = createOrderInternal(db, request, pendingItems)
                 if (result is OrderPlacementResult.Success) {
-                    if (request.selectedOnly) {
-                        db.delete(
-                            CartItemsTable.TABLE,
-                            "${CartItemsTable.COL_ACCOUNT_ID} = ? AND ${CartItemsTable.COL_IS_SELECTED} = 1",
-                            arrayOf(request.accountId.toString())
-                        )
-                    } else {
-                        db.delete(
-                            CartItemsTable.TABLE,
-                            "${CartItemsTable.COL_ACCOUNT_ID} = ?",
-                            arrayOf(request.accountId.toString())
-                        )
-                    }
+                    // Chỉ xóa đúng các dòng giỏ hàng vừa đặt (theo cartItem.id)
+                    val ids = pendingItems.map { it.cartItemId }
+                    val placeholders = ids.joinToString(",") { "?" }
+                    db.delete(
+                        CartItemsTable.TABLE,
+                        "${CartItemsTable.COL_ACCOUNT_ID} = ? AND ${CartItemsTable.COL_ID} IN ($placeholders)",
+                        arrayOf(request.accountId.toString()) + ids.map { it.toString() }
+                    )
                 }
                 result
             }
@@ -114,7 +121,8 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
     fun placeDirectOrder(
         request: CheckoutRequest,
         productId: Int,
-        quantity: Int
+        quantity: Int,
+        variantLabel: String = ""
     ): OrderPlacementResult {
         if (request.shippingAddress.isBlank() ||
             request.receiverName.isBlank() ||
@@ -145,12 +153,15 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                     val isActive = cursor.getInt(5) != 0
                     val stock = if (isActive) cursor.getInt(4) else 0
                     PendingLineItem(
+                        cartItemId = 0,
                         productId = cursor.getInt(0),
-                        productName = cursor.getString(1).ifBlank { "Product #${cursor.getInt(0)}" },
-                        imageKey = cursor.getString(2),
+                        productName = (cursor.getString(1) ?: "")
+                            .ifBlank { "Product #${cursor.getInt(0)}" },
+                        imageKey = cursor.getString(2) ?: "",
                         unitPrice = cursor.getInt(3),
                         availableStock = stock,
-                        quantity = quantity
+                        quantity = quantity,
+                        variantLabel = variantLabel.trim()
                     )
                 } ?: return@inTransaction OrderPlacementResult.EmptyCart
 
@@ -270,6 +281,7 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
             ) > 0
 
             if (updated && newStatus == OrderStatus.CANCELLED) {
+                // Hoàn kho theo từng dòng OrderItems; nhiều phân loại cùng sản phẩm tự cộng dồn.
                 db.rawQuery(
                     """
                     SELECT ${OrderItemsTable.COL_PRODUCT_ID}, ${OrderItemsTable.COL_QUANTITY}
@@ -304,19 +316,27 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
         request: CheckoutRequest,
         items: List<PendingLineItem>
     ): OrderPlacementResult {
-        for (item in items) {
-            if (item.quantity > item.availableStock) {
+        // Gom theo sản phẩm: tồn kho được kiểm tra và trừ theo TỔNG số lượng ở mọi phân loại.
+        val byProduct = items.groupBy { it.productId }
+
+        for ((_, rows) in byProduct) {
+            val first = rows.first()
+            val totalQuantity = rows.sumOf { it.quantity }
+            if (totalQuantity > first.availableStock) {
                 return OrderPlacementResult.InsufficientStock(
-                    productId = item.productId,
-                    productName = item.productName,
-                    requestedQuantity = item.quantity,
-                    availableStock = item.availableStock
+                    productId = first.productId,
+                    productName = first.productName,
+                    requestedQuantity = totalQuantity,
+                    availableStock = first.availableStock
                 )
             }
         }
 
-        // Atomically deduct stock for every item
-        for (item in items) {
+        // Trừ kho nguyên tử, mỗi sản phẩm một lần với tổng số lượng
+        for ((productId, rows) in byProduct) {
+            val first = rows.first()
+            val totalQuantity = rows.sumOf { it.quantity }
+
             val stmt = db.compileStatement(
                 """
                 UPDATE ${ProductsTable.TABLE}
@@ -326,19 +346,19 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                   AND ${ProductsTable.COL_IS_ACTIVE} = 1
                 """.trimIndent()
             )
-            stmt.bindLong(1, item.quantity.toLong())
-            stmt.bindLong(2, item.productId.toLong())
-            stmt.bindLong(3, item.quantity.toLong())
+            stmt.bindLong(1, totalQuantity.toLong())
+            stmt.bindLong(2, productId.toLong())
+            stmt.bindLong(3, totalQuantity.toLong())
             val affected = stmt.executeUpdateDelete()
             stmt.close()
 
             if (affected == 0) {
                 throw RollbackWithResult(
                     OrderPlacementResult.InsufficientStock(
-                        productId = item.productId,
-                        productName = item.productName,
-                        requestedQuantity = item.quantity,
-                        availableStock = item.availableStock
+                        productId = productId,
+                        productName = first.productName,
+                        requestedQuantity = totalQuantity,
+                        availableStock = first.availableStock
                     )
                 )
             }
@@ -368,6 +388,7 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
         }
         val orderId = orderIdLong.toInt()
 
+        // Mỗi dòng giỏ hàng => một dòng OrderItems, kèm variant_label
         val savedOrderItems = items.map { item ->
             val itemValues = ContentValues().apply {
                 put(OrderItemsTable.COL_ORDER_ID, orderId)
@@ -376,16 +397,21 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                 put(OrderItemsTable.COL_IMAGE_KEY_SNAPSHOT, item.imageKey)
                 put(OrderItemsTable.COL_UNIT_PRICE_SNAPSHOT, item.unitPrice)
                 put(OrderItemsTable.COL_QUANTITY, item.quantity)
+                put(OrderItemsTable.COL_VARIANT_LABEL, item.variantLabel)
             }
-            val itemId = db.insert(OrderItemsTable.TABLE, null, itemValues).toInt()
+            val itemIdLong = db.insert(OrderItemsTable.TABLE, null, itemValues)
+            if (itemIdLong <= 0) {
+                throw IllegalStateException("Failed to insert order item")
+            }
             OrderItem(
-                id = itemId,
+                id = itemIdLong.toInt(),
                 orderId = orderId,
                 productId = item.productId,
                 productNameSnapshot = item.productName,
                 imageKeySnapshot = item.imageKey,
                 unitPriceSnapshot = item.unitPrice,
-                quantity = item.quantity
+                quantity = item.quantity,
+                variantLabel = item.variantLabel
             )
         }
 
@@ -432,7 +458,8 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
             productNameSnapshot = getStringOrEmpty(OrderItemsTable.COL_PRODUCT_NAME_SNAPSHOT),
             imageKeySnapshot = getStringOrEmpty(OrderItemsTable.COL_IMAGE_KEY_SNAPSHOT),
             unitPriceSnapshot = getIntOrDefault(OrderItemsTable.COL_UNIT_PRICE_SNAPSHOT),
-            quantity = getIntOrDefault(OrderItemsTable.COL_QUANTITY, 1)
+            quantity = getIntOrDefault(OrderItemsTable.COL_QUANTITY, 1),
+            variantLabel = getStringOrEmpty(OrderItemsTable.COL_VARIANT_LABEL)
         )
     }
 }

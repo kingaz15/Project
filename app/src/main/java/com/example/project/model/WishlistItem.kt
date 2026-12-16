@@ -1,3 +1,4 @@
+//WishlistItem.kt
 package com.example.project.model
 
 data class WishlistItem(

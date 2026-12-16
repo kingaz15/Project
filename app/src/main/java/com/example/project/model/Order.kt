@@ -38,7 +38,9 @@ data class OrderItem(
     val productNameSnapshot: String,
     val imageKeySnapshot: String = "",
     val unitPriceSnapshot: Int,
-    val quantity: Int
+    val quantity: Int,
+    /** Phân loại đã chọn lúc đặt hàng, ví dụ "Size: M, Color: Black". Rỗng nếu không có. */
+    val variantLabel: String = ""
 ) {
     val lineTotal: Int
         get() = unitPriceSnapshot * quantity

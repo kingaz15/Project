@@ -15,6 +15,21 @@ internal inline fun <T> SQLiteDatabase.inTransaction(block: (SQLiteDatabase) -> 
     }
 }
 
+/** Kiểm tra bảng [tableName] đã có cột [columnName] chưa (dùng cho migration). */
+internal fun SQLiteDatabase.hasColumn(tableName: String, columnName: String): Boolean {
+    return rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+        val nameIdx = cursor.getColumnIndex("name")
+        var found = false
+        while (cursor.moveToNext()) {
+            if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                found = true
+                break
+            }
+        }
+        found
+    }
+}
+
 internal fun Cursor.getStringOrEmpty(columnName: String): String {
     val idx = getColumnIndex(columnName)
     return if (idx >= 0 && !isNull(idx)) getString(idx) else ""

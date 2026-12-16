@@ -3,7 +3,7 @@ package com.example.project.data.database
 object DbContract {
 
     const val DATABASE_NAME = "EcommerceDB.db"
-    const val DATABASE_VERSION = 2
+    const val DATABASE_VERSION = 4
 
     object AccountsTable {
         const val TABLE = "Accounts"
@@ -105,7 +105,9 @@ object DbContract {
         const val COL_QUANTITY = "quantity"
         const val COL_IS_SELECTED = "isSelected"
         const val COL_UPDATED_AT = "updatedAt"
+        const val COL_VARIANT_LABEL = "variant_label"
 
+        // Cùng (account, product) nhưng khác variant_label => các dòng riêng biệt.
         val CREATE_SQL = """
             CREATE TABLE IF NOT EXISTS $TABLE (
                 $COL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +116,8 @@ object DbContract {
                 $COL_QUANTITY INTEGER NOT NULL DEFAULT 1 CHECK ($COL_QUANTITY > 0),
                 $COL_IS_SELECTED INTEGER NOT NULL DEFAULT 1,
                 $COL_UPDATED_AT INTEGER NOT NULL DEFAULT 0,
-                UNIQUE($COL_ACCOUNT_ID, $COL_PRODUCT_ID),
+                $COL_VARIANT_LABEL TEXT NOT NULL DEFAULT '',
+                UNIQUE($COL_ACCOUNT_ID, $COL_PRODUCT_ID, $COL_VARIANT_LABEL),
                 FOREIGN KEY ($COL_ACCOUNT_ID)
                     REFERENCES ${AccountsTable.TABLE}(${AccountsTable.COL_ID})
                     ON DELETE CASCADE,
@@ -194,6 +197,7 @@ object DbContract {
         const val COL_IMAGE_KEY_SNAPSHOT = "imageKeySnapshot"
         const val COL_UNIT_PRICE_SNAPSHOT = "unitPriceSnapshot"
         const val COL_QUANTITY = "quantity"
+        const val COL_VARIANT_LABEL = "variant_label"
 
         val CREATE_SQL = """
             CREATE TABLE IF NOT EXISTS $TABLE (
@@ -204,6 +208,7 @@ object DbContract {
                 $COL_IMAGE_KEY_SNAPSHOT TEXT NOT NULL DEFAULT '',
                 $COL_UNIT_PRICE_SNAPSHOT INTEGER NOT NULL CHECK ($COL_UNIT_PRICE_SNAPSHOT >= 0),
                 $COL_QUANTITY INTEGER NOT NULL CHECK ($COL_QUANTITY > 0),
+                $COL_VARIANT_LABEL TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY ($COL_ORDER_ID)
                     REFERENCES ${OrdersTable.TABLE}(${OrdersTable.COL_ID})
                     ON DELETE CASCADE,

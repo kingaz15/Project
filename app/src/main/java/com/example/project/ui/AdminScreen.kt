@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.People
@@ -36,8 +37,12 @@ import com.example.project.model.Products
 import com.example.project.ui.components.EcomOrange
 import com.example.project.ui.components.EcomOrangeLight
 import com.example.project.ui.utils.ProductThumbnail
+import com.example.project.ui.utils.descriptionWithVariants
 import com.example.project.ui.utils.displayName
 import com.example.project.ui.utils.formatVnd
+import com.example.project.ui.utils.normalizeVariantsInput
+import com.example.project.ui.utils.shortDescription
+import com.example.project.ui.utils.variantsInputOf
 import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.ProductViewModel
 
@@ -62,6 +67,7 @@ fun AdminScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showAddDialog by remember { mutableStateOf(false) }
+    var productPendingEdit by remember { mutableStateOf<Products?>(null) }
     var productPendingDelete by remember { mutableStateOf<Products?>(null) }
     var query by remember { mutableStateOf("") }
 
@@ -261,6 +267,7 @@ fun AdminScreen(
                 items(filteredProducts, key = { it.id }) { product ->
                     AdminProductRow(
                         product = product,
+                        onEditClick = { productPendingEdit = product },
                         onDeleteClick = { productPendingDelete = product }
                     )
                 }
@@ -269,11 +276,23 @@ fun AdminScreen(
     }
 
     if (showAddDialog) {
-        AddProductDialog(
+        ProductFormDialog(
+            initial = null,
             onDismiss = { showAddDialog = false },
             onConfirm = { newProduct ->
                 productViewModel.addProduct(newProduct)
                 showAddDialog = false
+            }
+        )
+    }
+
+    productPendingEdit?.let { product ->
+        ProductFormDialog(
+            initial = product,
+            onDismiss = { productPendingEdit = null },
+            onConfirm = { updated ->
+                productViewModel.updateProduct(updated)
+                productPendingEdit = null
             }
         )
     }
@@ -338,6 +357,7 @@ private fun StatCard(
 @Composable
 private fun AdminProductRow(
     product: Products,
+    onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     Card(
@@ -396,6 +416,13 @@ private fun AdminProductRow(
                     Text(text = "#${product.id}", fontSize = 11.sp, color = Color.LightGray)
                 }
             }
+            IconButton(onClick = onEditClick) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit product",
+                    tint = Color(0xFF1E88E5)
+                )
+            }
             IconButton(onClick = onDeleteClick) {
                 Icon(
                     imageVector = Icons.Default.Delete,
@@ -407,17 +434,31 @@ private fun AdminProductRow(
     }
 }
 
+/**
+ * Hộp thoại dùng chung cho Thêm (initial = null) và Sửa (initial = sản phẩm hiện tại).
+ * Khi Sửa: mô tả hiển thị và chuỗi "variants:" được tách ra hai ô riêng;
+ * khi lưu, dòng "variants:" được ghép lại vào description. Các cột không có trên form
+ * (nameResource, imageResource, imageKey, createdAt...) giữ nguyên nhờ product.copy(...).
+ */
 @Composable
-private fun AddProductDialog(
+private fun ProductFormDialog(
+    initial: Products?,
     onDismiss: () -> Unit,
     onConfirm: (Products) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf("") }
-    var stock by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var categoryId by remember { mutableStateOf("") }
-    var isLazMall by remember { mutableStateOf(false) }
+    val isEdit = initial != null
+    val key = initial?.id ?: 0
+    val initialName = initial?.displayName().orEmpty()
+
+    var name by remember(key) { mutableStateOf(initialName) }
+    var price by remember(key) { mutableStateOf(initial?.Price?.toString().orEmpty()) }
+    var stock by remember(key) { mutableStateOf(initial?.stockQuantity?.toString().orEmpty()) }
+    var description by remember(key) { mutableStateOf(initial?.shortDescription().orEmpty()) }
+    var variants by remember(key) {
+        mutableStateOf(initial?.let { variantsInputOf(it.description) }.orEmpty())
+    }
+    var categoryId by remember(key) { mutableStateOf(initial?.categoryId?.toString().orEmpty()) }
+    var isLazMall by remember(key) { mutableStateOf(initial?.isLazMall ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -428,7 +469,9 @@ private fun AddProductDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add new product", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(if (isEdit) "Edit product" else "Add new product", fontWeight = FontWeight.Bold)
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -478,6 +521,19 @@ private fun AddProductDialog(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = variants,
+                    onValueChange = { variants = it; error = null },
+                    label = { Text("Variants (optional)") },
+                    placeholder = { Text("Size=S,M,L; Color=Black,White") },
+                    supportingText = {
+                        Text("Groups separated by \";\", options by \",\". Leave empty to use automatic variants.")
+                    },
+                    minLines = 1,
+                    maxLines = 3,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "LazMall product", modifier = Modifier.weight(1f))
                     Switch(
@@ -499,23 +555,39 @@ private fun AddProductDialog(
                 onClick = {
                     val priceValue = price.toIntOrNull()
                     val stockValue = stock.toIntOrNull()
+                    val normalizedVariants: String? =
+                        if (variants.isBlank()) "" else normalizeVariantsInput(variants)
+
                     error = when {
                         name.isBlank() -> "Please enter product name"
                         priceValue == null || priceValue <= 0 -> "Price must be greater than 0"
                         stockValue == null || stockValue < 0 -> "Invalid stock quantity"
+                        normalizedVariants == null ->
+                            "Invalid variants. Example: Size=S,M,L; Color=Black,White"
                         else -> null
                     }
-                    if (error == null && priceValue != null && stockValue != null) {
-                        onConfirm(
+                    if (error == null && priceValue != null && stockValue != null && normalizedVariants != null) {
+                        val finalDescription = descriptionWithVariants(description, normalizedVariants)
+                        val result = if (initial != null) {
+                            initial.copy(
+                                name = name.trim(),
+                                Price = priceValue,
+                                stockQuantity = stockValue,
+                                description = finalDescription,
+                                categoryId = categoryId.toIntOrNull(),
+                                isLazMall = isLazMall
+                            )
+                        } else {
                             Products(
                                 Price = priceValue,
                                 stockQuantity = stockValue,
-                                description = description.trim(),
+                                description = finalDescription,
                                 categoryId = categoryId.toIntOrNull(),
                                 name = name.trim(),
                                 isLazMall = isLazMall
                             )
-                        )
+                        }
+                        onConfirm(result)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = EcomOrange)

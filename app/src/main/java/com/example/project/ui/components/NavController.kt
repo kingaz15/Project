@@ -14,13 +14,15 @@ import com.example.project.model.Products
 import com.example.project.ui.cart.CartScreen
 import com.example.project.ui.features.LazMallScreen
 import com.example.project.ui.home.HomeScreen
+import com.example.project.ui.wishlist.WishlistScreen
 import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.CartViewModel
 import com.example.project.viewModel.ProductViewModel
+import com.example.project.viewModel.WishlistViewModel
 
 /*
  * Bottom navigation: Home ("home"), Categories ("collection/{code}"),
- * Cart ("cart"), Wishlist (chưa có route).
+ * Cart ("cart"), Wishlist ("wishlist").
  * Route "login" và "admin" vẫn giữ để TopAppBar điều hướng tới.
  */
 @Composable
@@ -29,6 +31,7 @@ fun AppNavigation() {
     val accountViewModel: AccountViewModel = viewModel()
     val productViewModel: ProductViewModel = viewModel()
     val cartViewModel: CartViewModel = viewModel()
+    val wishlistViewModel: WishlistViewModel = viewModel()
 
     val currentAccount by accountViewModel.account.collectAsState()
     val allProducts by productViewModel.products.collectAsState()
@@ -38,12 +41,18 @@ fun AppNavigation() {
     val cartCount by cartViewModel.totalQuantity.collectAsState()
     val cartMessage by cartViewModel.message.collectAsState()
 
+    val wishlistItems by wishlistViewModel.items.collectAsState()
+    val wishlistIds by wishlistViewModel.wishlistIds.collectAsState()
+    val isWishlistLoading by wishlistViewModel.isLoading.collectAsState()
+    val wishlistMessage by wishlistViewModel.message.collectAsState()
+
     var homeInfoMessage by remember { mutableStateOf<String?>(null) }
 
     val isAdmin = currentAccount?.role == AccountRole.ADMIN
 
     LaunchedEffect(currentAccount?.id) {
         cartViewModel.bindAccount(currentAccount?.id)
+        wishlistViewModel.bindAccount(currentAccount?.id)
     }
 
     val navigateToLogin: () -> Unit = {
@@ -58,11 +67,39 @@ fun AppNavigation() {
         }
     }
 
-    val addToCart: (Products) -> Unit = { product ->
+    // variantLabel (ví dụ "Size: M, Color: Black") được lưu xuống cột CartItems.variant_label.
+    val addToCartWithOptions: (Products, Int, String) -> Unit = { product, quantity, variantLabel ->
         cartViewModel.addToCart(
+            product = product,
+            quantity = quantity,
+            variantLabel = variantLabel,
+            onRequireLogin = navigateToLogin
+        )
+    }
+
+    // Mua ngay: thêm đúng dòng (sản phẩm + phân loại + số lượng), bỏ chọn các dòng khác,
+    // chỉ chọn dòng vừa thêm rồi mới chuyển sang giỏ hàng. Thất bại thì ở lại và hiện thông báo.
+    val buyNow: (Products, Int, String) -> Unit = { product, quantity, variantLabel ->
+        cartViewModel.buyNow(
+            product = product,
+            quantity = quantity,
+            variantLabel = variantLabel,
+            onRequireLogin = navigateToLogin,
+            onReady = navigateToCart
+        )
+    }
+
+    val toggleWishlist: (Products) -> Unit = { product ->
+        wishlistViewModel.toggleWishlist(
             product = product,
             onRequireLogin = navigateToLogin
         )
+    }
+
+    val clearAllMessages: () -> Unit = {
+        cartViewModel.clearMessage()
+        wishlistViewModel.clearMessage()
+        homeInfoMessage = null
     }
 
     NavHost(
@@ -81,15 +118,15 @@ fun AppNavigation() {
                 onSearchTextChange = { query ->
                     productViewModel.searchProducts(query)
                 },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist,
                 currentUserName = currentAccount?.fullName,
                 isAdmin = isAdmin,
                 cartCount = cartCount,
-                snackbarMessage = cartMessage ?: homeInfoMessage,
-                onSnackbarShown = {
-                    if (cartMessage != null) cartViewModel.clearMessage()
-                    homeInfoMessage = null
-                },
+                snackbarMessage = cartMessage ?: wishlistMessage ?: homeInfoMessage,
+                onSnackbarShown = clearAllMessages,
                 onLoginClick = navigateToLogin,
                 onLogoutClick = {
                     accountViewModel.logout()
@@ -132,7 +169,8 @@ fun AppNavigation() {
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
@@ -140,11 +178,13 @@ fun AppNavigation() {
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
-                snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() },
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages,
                 selectedCollectionCode = selectedCode,
                 onCollectionSelected = { code -> selectedCode = code },
-                onCartClick = navigateToCart
+                onCartClick = navigateToCart,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist
             )
         }
 
@@ -163,7 +203,8 @@ fun AppNavigation() {
 
             LazMallScreen(
                 onBackButtonClick = { navController.popBackStack() },
-                onAddToCart = addToCart,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
                 navController = navController,
                 products = allProducts,
                 isLoading = isProductsLoading,
@@ -171,11 +212,43 @@ fun AppNavigation() {
                 cartCount = cartCount,
                 isLoggedIn = currentAccount != null,
                 isAdmin = isAdmin,
-                snackbarMessage = cartMessage,
-                onSnackbarShown = { cartViewModel.clearMessage() },
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages,
                 selectedCollectionCode = selectedCode,
                 onCollectionSelected = { code -> selectedCode = code },
-                onCartClick = navigateToCart
+                onCartClick = navigateToCart,
+                wishlistIds = wishlistIds,
+                onToggleWishlist = toggleWishlist
+            )
+        }
+
+        composable("wishlist") {
+            // Làm mới danh sách mỗi khi mở tab Wishlist
+            LaunchedEffect(Unit) {
+                wishlistViewModel.loadWishlist()
+            }
+
+            WishlistScreen(
+                navController = navController,
+                items = wishlistItems,
+                wishlistIds = wishlistIds,
+                isLoading = isWishlistLoading,
+                isLoggedIn = currentAccount != null,
+                isAdmin = isAdmin,
+                cartCount = cartCount,
+                onBackButtonClick = {
+                    val popped = navController.popBackStack()
+                    if (!popped) {
+                        navController.navigate("home") { launchSingleTop = true }
+                    }
+                },
+                onLoginClick = navigateToLogin,
+                onCartClick = navigateToCart,
+                onToggleWishlist = toggleWishlist,
+                onAddToCart = addToCartWithOptions,
+                onBuyNow = buyNow,
+                snackbarMessage = cartMessage ?: wishlistMessage,
+                onSnackbarShown = clearAllMessages
             )
         }
 

@@ -117,6 +117,82 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
                 }
             }
         }
+
+        if (oldVersion < 3) {
+            migrateCartItemsToV3(db)
+        }
+
+        if (oldVersion < 4) {
+            migrateOrderItemsToV4(db)
+        }
+    }
+
+    /**
+     * v3: CartItems có thêm cột variant_label và UNIQUE(accountId, productId, variant_label).
+     * SQLite không sửa được ràng buộc UNIQUE bằng ALTER TABLE nên phải dựng lại bảng,
+     * dữ liệu giỏ hàng cũ được chép sang với variant_label = ''.
+     */
+    private fun migrateCartItemsToV3(db: SQLiteDatabase) {
+        db.inTransaction { database ->
+            if (!database.hasColumn(CartItemsTable.TABLE, CartItemsTable.COL_VARIANT_LABEL)) {
+                val oldTable = "${CartItemsTable.TABLE}_old"
+
+                database.execSQL("ALTER TABLE ${CartItemsTable.TABLE} RENAME TO $oldTable")
+                database.execSQL(CartItemsTable.CREATE_SQL)
+                database.execSQL(
+                    """
+                    INSERT INTO ${CartItemsTable.TABLE} (
+                        ${CartItemsTable.COL_ID},
+                        ${CartItemsTable.COL_ACCOUNT_ID},
+                        ${CartItemsTable.COL_PRODUCT_ID},
+                        ${CartItemsTable.COL_QUANTITY},
+                        ${CartItemsTable.COL_IS_SELECTED},
+                        ${CartItemsTable.COL_UPDATED_AT},
+                        ${CartItemsTable.COL_VARIANT_LABEL}
+                    )
+                    SELECT
+                        ${CartItemsTable.COL_ID},
+                        ${CartItemsTable.COL_ACCOUNT_ID},
+                        ${CartItemsTable.COL_PRODUCT_ID},
+                        ${CartItemsTable.COL_QUANTITY},
+                        ${CartItemsTable.COL_IS_SELECTED},
+                        ${CartItemsTable.COL_UPDATED_AT},
+                        ''
+                    FROM $oldTable
+                    """.trimIndent()
+                )
+                database.execSQL("DROP TABLE $oldTable")
+            }
+
+            // Bảng cũ bị xóa kéo theo index cũ, tạo lại (IF NOT EXISTS nên an toàn).
+            DbContract.INDEX_STATEMENTS.forEach { sql ->
+                database.execSQL(sql)
+            }
+        }
+    }
+
+    /**
+     * v4: OrderItems có thêm cột variant_label (TEXT NOT NULL DEFAULT '').
+     * Không có ràng buộc UNIQUE nào thay đổi nên chỉ cần ALTER TABLE ADD COLUMN,
+     * các đơn hàng cũ giữ nguyên với variant_label = ''.
+     */
+    private fun migrateOrderItemsToV4(db: SQLiteDatabase) {
+        db.inTransaction { database ->
+            // Phòng trường hợp bảng chưa tồn tại trên DB rất cũ
+            database.execSQL(OrdersTable.CREATE_SQL)
+            database.execSQL(OrderItemsTable.CREATE_SQL)
+
+            ensureColumnExists(
+                database,
+                OrderItemsTable.TABLE,
+                OrderItemsTable.COL_VARIANT_LABEL,
+                "TEXT NOT NULL DEFAULT ''"
+            )
+
+            DbContract.INDEX_STATEMENTS.forEach { sql ->
+                database.execSQL(sql)
+            }
+        }
     }
 
     private fun ensureColumnExists(
@@ -125,18 +201,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         columnName: String,
         columnDefinition: String
     ) {
-        val hasColumn = db.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
-            val nameIdx = cursor.getColumnIndex("name")
-            var found = false
-            while (cursor.moveToNext()) {
-                if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
-                    found = true
-                    break
-                }
-            }
-            found
-        }
-        if (!hasColumn) {
+        if (!db.hasColumn(tableName, columnName)) {
             db.execSQL("ALTER TABLE $tableName ADD COLUMN $columnName $columnDefinition")
         }
     }

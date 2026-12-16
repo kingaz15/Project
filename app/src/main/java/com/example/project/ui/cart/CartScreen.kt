@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -229,14 +230,20 @@ fun CartScreen(
                         contentPadding = PaddingValues(bottom = 12.dp)
                     ) {
                         items(cartItems, key = { it.cartItem.id }) { item ->
+                            // Tổng số lượng của sản phẩm này ở mọi phân loại, dùng để chặn vượt tồn kho
+                            val totalForProduct = cartItems
+                                .filter { it.product.id == item.product.id }
+                                .sumOf { it.cartItem.quantity }
+
                             CartItemRow(
                                 item = item,
+                                canIncrement = totalForProduct < item.product.stockQuantity,
                                 onToggleSelect = { selected ->
-                                    cartViewModel.setItemSelected(item.product.id, selected)
+                                    cartViewModel.setItemSelected(item.cartItem.id, selected)
                                 },
                                 onIncrement = { cartViewModel.incrementQuantity(item) },
                                 onDecrement = { cartViewModel.decrementQuantity(item) },
-                                onRemove = { cartViewModel.removeFromCart(item.product.id) }
+                                onRemove = { cartViewModel.removeFromCart(item.cartItem.id) }
                             )
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         }
@@ -250,6 +257,7 @@ fun CartScreen(
 @Composable
 private fun CartItemRow(
     item: CartItemWithProduct,
+    canIncrement: Boolean,
     onToggleSelect: (Boolean) -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
@@ -280,6 +288,24 @@ private fun CartItemRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (item.cartItem.variantLabel.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    color = Color(0xFFF2F2F2),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = item.cartItem.variantLabel,
+                        fontSize = 11.sp,
+                        color = Color(0xFF666666),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = formatVnd(item.product.Price),
@@ -312,7 +338,7 @@ private fun CartItemRow(
 
                 IconButton(
                     onClick = onIncrement,
-                    enabled = item.cartItem.quantity < item.product.stockQuantity,
+                    enabled = canIncrement,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
