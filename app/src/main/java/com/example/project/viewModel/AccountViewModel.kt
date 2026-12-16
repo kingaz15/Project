@@ -1,4 +1,3 @@
-//AccountViewModel.kt
 package com.example.project.viewModel
 
 import android.app.Application
@@ -8,6 +7,7 @@ import com.example.project.data.account.AccountRepository
 import com.example.project.data.account.SessionManager
 import com.example.project.data.database.DatabaseSeeder
 import com.example.project.model.Account
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * ViewModel managing authentication session restoration, buyer/vendor sign-up, login with
+ * admin-lock detection, profile editing, password updates, and logout across the app.
+ */
 class AccountViewModel(
     application: Application
 ) : AndroidViewModel(application) {
@@ -35,6 +39,7 @@ class AccountViewModel(
         restoreSession()
     }
 
+    /** Restores a previously saved session if the account still exists and has not been locked. */
     private fun restoreSession() {
         viewModelScope.launch {
             try {
@@ -50,6 +55,8 @@ class AccountViewModel(
                     }
                 }
                 _account.value = restoredAccount
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Error to restore user data: ${e.message}"
             }
@@ -83,8 +90,10 @@ class AccountViewModel(
                 _message.value = if (result > 0) {
                     "Registration successful"
                 } else {
-                    "Registration failed. Please check your information (Atleast 8 characters)."
+                    "Registration failed. Username or email may already exist."
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Registration error: ${e.message}"
             } finally {
@@ -93,6 +102,54 @@ class AccountViewModel(
         }
     }
 
+    /** Submits a new seller application with role VENDOR and initial PENDING admin approval status. */
+    fun registerVendor(
+        username: String,
+        email: String,
+        password: String,
+        fullName: String,
+        shopName: String,
+        phone: String = "",
+        address: String = "",
+        description: String = ""
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    DatabaseSeeder.seedIfNeeded(getApplication())
+                    repository.registerVendor(
+                        username = username,
+                        email = email,
+                        password = password,
+                        fullName = fullName,
+                        shopName = shopName,
+                        phone = phone,
+                        address = address,
+                        description = description
+                    )
+                }
+
+                _message.value = if (result > 0) {
+                    "Vendor registration submitted! Pending admin approval."
+                } else {
+                    "Vendor registration failed. Username or email may already exist."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "Registration error: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * Authenticates a user by username or email, distinguishing between invalid credentials
+     * and an admin-locked account so the UI displays an accurate error message.
+     */
     fun login(
         usernameOrEmail: String,
         password: String,
@@ -102,23 +159,29 @@ class AccountViewModel(
             _isLoading.value = true
 
             try {
-                val result = withContext(Dispatchers.IO) {
+                val (result, isLocked) = withContext(Dispatchers.IO) {
                     DatabaseSeeder.seedIfNeeded(getApplication())
-                    repository.login(
+                    val account = repository.login(
                         usernameOrEmail = usernameOrEmail,
                         password = password
                     )
+                    val locked = account == null && repository.isAccountLocked(usernameOrEmail)
+                    account to locked
                 }
 
                 if (result != null) {
                     sessionManager.saveAccountId(result.id)
                     _account.value = result
                     _message.value = "Login successful"
+                } else if (isLocked) {
+                    _message.value = "Login error: Account has been locked by administrator"
                 } else {
                     _message.value = "Invalid username or password!"
                 }
 
                 onResult?.invoke(result)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Login error: ${e.message}"
             } finally {
@@ -143,6 +206,8 @@ class AccountViewModel(
                 } else {
                     "Account not found"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _message.value = "Failed to load profile"
             } finally {
@@ -166,6 +231,8 @@ class AccountViewModel(
                 } else {
                     _message.value = "Failed to update profile"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Update error: ${e.message}"
             } finally {
@@ -196,6 +263,8 @@ class AccountViewModel(
                 } else {
                     "Password change failed"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Password error: ${e.message}"
             } finally {
@@ -220,6 +289,8 @@ class AccountViewModel(
                 } else {
                     _message.value = "Delete account failed"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Delete error: ${e.message}"
             } finally {

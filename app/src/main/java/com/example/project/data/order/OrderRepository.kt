@@ -7,6 +7,10 @@ import com.example.project.model.Order
 import com.example.project.model.OrderPlacementResult
 import com.example.project.model.OrderWithItems
 
+/**
+ * Repository exposing multi-vendor cart checkout, buyer order history, vendor order fulfillment,
+ * and order status transitions backed by `OrderDao`.
+ */
 class OrderRepository(context: Context) {
 
     private val orderDao = DatabaseHelper.getInstance(context).orderDao
@@ -26,9 +30,22 @@ class OrderRepository(context: Context) {
         offset: Int = 0
     ): List<Order> = orderDao.getOrdersByAccount(accountId, limit, offset)
 
+    fun getOrdersWithItemsByAccount(accountId: Int): List<OrderWithItems> =
+        orderDao.getOrdersWithItemsByAccount(accountId)
+
+    fun getOrdersByVendor(
+        vendorId: Int,
+        status: String? = null,
+        limit: Int = 100,
+        offset: Int = 0
+    ): List<Order> = orderDao.getOrdersByVendor(vendorId, status, limit, offset)
+
+    fun getOrdersWithItemsByVendor(vendorId: Int): List<OrderWithItems> =
+        orderDao.getOrdersWithItemsByVendor(vendorId)
+
     fun getAllOrders(
         status: String? = null,
-        limit: Int = 50,
+        limit: Int = 100,
         offset: Int = 0
     ): List<Order> = orderDao.getAllOrders(status, limit, offset)
 

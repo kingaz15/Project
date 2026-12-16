@@ -1,7 +1,13 @@
-package com.example.project.ui
+package com.example.project.ui.components
 
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -11,17 +17,21 @@ import androidx.navigation.navArgument
 import com.example.project.model.AccountRole
 import com.example.project.model.CollectionCode
 import com.example.project.model.Products
+import com.example.project.ui.AdminScreen
+import com.example.project.ui.LoginScreen
+import com.example.project.ui.buyer.BuyerOrdersScreen
 import com.example.project.ui.cart.CartScreen
 import com.example.project.ui.features.LazMallScreen
 import com.example.project.ui.home.HomeScreen
+import com.example.project.ui.vendor.VendorScreen
 import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.CartViewModel
 import com.example.project.viewModel.ProductViewModel
 
-/*
- * Bottom navigation: Home ("home"), Categories ("collection/{code}"),
- * Cart ("cart"), Wishlist (chưa có route).
- * Route "login" và "admin" vẫn giữ để TopAppBar điều hướng tới.
+/**
+ * Root Compose navigation host wiring shared ViewModels and routing across storefront (`home`,
+ * `lazmall`, `collection/{code}`), shopping (`cart`, `orders`), authentication (`login`),
+ * and role-specific dashboards (`vendor`, `admin`).
  */
 @Composable
 fun AppNavigation() {
@@ -41,6 +51,7 @@ fun AppNavigation() {
     var homeInfoMessage by remember { mutableStateOf<String?>(null) }
 
     val isAdmin = currentAccount?.role == AccountRole.ADMIN
+    val isVendor = currentAccount?.role == AccountRole.VENDOR
 
     LaunchedEffect(currentAccount?.id) {
         cartViewModel.bindAccount(currentAccount?.id)
@@ -84,6 +95,7 @@ fun AppNavigation() {
                 onAddToCart = addToCart,
                 currentUserName = currentAccount?.fullName,
                 isAdmin = isAdmin,
+                isVendor = isVendor,
                 cartCount = cartCount,
                 snackbarMessage = cartMessage ?: homeInfoMessage,
                 onSnackbarShown = {
@@ -97,6 +109,16 @@ fun AppNavigation() {
                 },
                 onAdminClick = {
                     navController.navigate("admin") {
+                        launchSingleTop = true
+                    }
+                },
+                onVendorClick = {
+                    navController.navigate("vendor") {
+                        launchSingleTop = true
+                    }
+                },
+                onOrdersClick = {
+                    navController.navigate("orders") {
                         launchSingleTop = true
                     }
                 },
@@ -153,8 +175,6 @@ fun AppNavigation() {
             arguments = listOf(navArgument("code") { type = NavType.StringType })
         ) { backStackEntry ->
             val initialCode = backStackEntry.arguments?.getString("code") ?: CollectionCode.LAZMALL
-
-            // Đổi danh mục bằng chip chỉ đổi state này, không điều hướng
             var selectedCode by rememberSaveable(initialCode) { mutableStateOf(initialCode) }
 
             LaunchedEffect(selectedCode) {
@@ -198,6 +218,16 @@ fun AppNavigation() {
             )
         }
 
+        // Buyer post-purchase screen: order history, cancellations, disputes, and shop support chat
+        composable("orders") {
+            BuyerOrdersScreen(
+                currentAccount = currentAccount,
+                onBackClick = { navController.popBackStack() },
+                onLoginClick = navigateToLogin
+            )
+        }
+
+        // Authentication screen redirecting each account role to its dedicated destination
         composable("login") {
             LoginScreen(
                 accountViewModel = accountViewModel,
@@ -210,6 +240,12 @@ fun AppNavigation() {
                         }
                     }
                 },
+                onLoginSuccessVendor = {
+                    navController.navigate("vendor") {
+                        popUpTo("login") { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 onLoginSuccessAdmin = {
                     navController.navigate("admin") {
                         popUpTo("login") { inclusive = true }
@@ -219,10 +255,10 @@ fun AppNavigation() {
             )
         }
 
-        composable("admin") {
-            AdminScreen(
+        // Seller dashboard for VENDOR accounts (inventory, orders, shop profile, vouchers, payouts, chat)
+        composable("vendor") {
+            VendorScreen(
                 accountViewModel = accountViewModel,
-                productViewModel = productViewModel,
                 onBackToHomeClick = {
                     navController.navigate("home") {
                         launchSingleTop = true
@@ -233,6 +269,27 @@ fun AppNavigation() {
                         popUpTo("home") { inclusive = true }
                         launchSingleTop = true
                     }
+                }
+            )
+        }
+
+        // Platform governance dashboard for ADMIN accounts; triggers catalog refresh on moderation edits
+        composable("admin") {
+            AdminScreen(
+                accountViewModel = accountViewModel,
+                onBackToHomeClick = {
+                    navController.navigate("home") {
+                        launchSingleTop = true
+                    }
+                },
+                onLogoutClick = {
+                    navController.navigate("home") {
+                        popUpTo("home") { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onDataChanged = {
+                    productViewModel.refreshProducts()
                 }
             )
         }

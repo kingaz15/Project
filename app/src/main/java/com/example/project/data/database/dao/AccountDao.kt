@@ -14,6 +14,10 @@ import com.example.project.data.database.getStringOrEmpty
 import com.example.project.model.Account
 import com.example.project.model.AccountRole
 
+/**
+ * DAO handling account authentication, registration, role changes, fraud-lock enforcement,
+ * and admin-triggered password resets.
+ */
 class AccountDao(private val dbHelper: SQLiteOpenHelper) {
 
     fun registerAccount(
@@ -157,7 +161,7 @@ class AccountDao(private val dbHelper: SQLiteOpenHelper) {
     }
 
     fun updateRole(accountId: Int, role: String): Int {
-        if (role != AccountRole.USER && role != AccountRole.ADMIN) return -1
+        if (role !in AccountRole.all) return -1
         val values = ContentValues().apply {
             put(AccountsTable.COL_ROLE, role)
         }
@@ -169,6 +173,60 @@ class AccountDao(private val dbHelper: SQLiteOpenHelper) {
         )
     }
 
+    /** Returns `true` if an account exists for [usernameOrEmail] and has been locked (`isActive = 0`). */
+    fun isAccountLocked(usernameOrEmail: String): Boolean {
+        if (usernameOrEmail.isBlank()) return false
+        val queryArg = usernameOrEmail.trim()
+        return dbHelper.readableDatabase.rawQuery(
+            """
+            SELECT ${AccountsTable.COL_IS_ACTIVE}
+            FROM ${AccountsTable.TABLE}
+            WHERE ${AccountsTable.COL_USERNAME} = ? COLLATE NOCASE
+               OR ${AccountsTable.COL_EMAIL} = ? COLLATE NOCASE
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(queryArg, queryArg)
+        ).use { cursor ->
+            cursor.moveToFirst() && cursor.getInt(0) == 0
+        }
+    }
+
+    /** Replaces an account's password hash/salt directly on behalf of an admin (minimum 8 chars). */
+    fun resetPasswordByAdmin(accountId: Int, newPassword: String): Boolean {
+        if (newPassword.length < 8) return false
+        val newSalt = PasswordHasher.generateSalt()
+        val newHash = PasswordHasher.hashPassword(newPassword, newSalt)
+        val values = ContentValues().apply {
+            put(AccountsTable.COL_PASSWORD_HASH, newHash)
+            put(AccountsTable.COL_PASSWORD_SALT, newSalt)
+        }
+        return dbHelper.writableDatabase.update(
+            AccountsTable.TABLE,
+            values,
+            "${AccountsTable.COL_ID} = ?",
+            arrayOf(accountId.toString())
+        ) > 0
+    }
+
+    /** Looks up an account by case-insensitive username, used during seeding and duplicate checks. */
+    fun getAccountByUsername(username: String): Account? {
+        if (username.isBlank()) return null
+        dbHelper.readableDatabase.rawQuery(
+            """
+            SELECT ${AccountsTable.COL_ID}, ${AccountsTable.COL_USERNAME}, ${AccountsTable.COL_EMAIL},
+                   ${AccountsTable.COL_FULL_NAME}, ${AccountsTable.COL_PHONE}, ${AccountsTable.COL_DEFAULT_ADDRESS},
+                   ${AccountsTable.COL_ROLE}, ${AccountsTable.COL_IS_ACTIVE}, ${AccountsTable.COL_CREATED_AT}
+            FROM ${AccountsTable.TABLE}
+            WHERE ${AccountsTable.COL_USERNAME} = ? COLLATE NOCASE
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(username.trim())
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.toAccount() else null
+        }
+    }
+
+    /** Locks (`isActive = false`) or unlocks (`isActive = true`) an account for fraud control. */
     fun setActive(accountId: Int, isActive: Boolean): Int {
         val values = ContentValues().apply {
             put(AccountsTable.COL_IS_ACTIVE, if (isActive) 1 else 0)

@@ -51,10 +51,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 private val ScreenBackground = Color(0xFFF5F5F5)
 private val StarYellow = Color(0xFFFFC107)
 
+/**
+ * Main storefront screen displaying promotional banners, categories, flash sales, and
+ * moderated product listings, while forwarding Vendor, Admin, and My Orders actions from the top bar.
+ */
 @Composable
 fun HomeScreen(
     onCategoryClick: (Categories) -> Unit,
@@ -65,12 +70,15 @@ fun HomeScreen(
     onAddToCart: (Products) -> Unit = {},
     currentUserName: String? = null,
     isAdmin: Boolean = false,
+    isVendor: Boolean = false,
     cartCount: Int = 0,
     snackbarMessage: String? = null,
     onSnackbarShown: () -> Unit = {},
     onLoginClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
+    onVendorClick: () -> Unit = {},
+    onOrdersClick: () -> Unit = {},
     onCartClick: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -98,11 +106,14 @@ fun HomeScreen(
                 onBackButtonClick = {},
                 currentUserName = currentUserName,
                 isAdmin = isAdmin,
+                isVendor = isVendor,
                 searchText = searchText,
                 onSearchTextChange = onSearchTextChange,
                 onLoginClick = onLoginClick,
                 onLogoutClick = onLogoutClick,
                 onAdminClick = onAdminClick,
+                onVendorClick = onVendorClick,
+                onOrdersClick = onOrdersClick,
                 cartCount = cartCount,
                 onCartClick = onCartClick
             )
@@ -248,7 +259,7 @@ private fun PromoBannerCarousel() {
 
     LaunchedEffect(pagerState) {
         while (true) {
-            delay(3500)
+            delay(3500.milliseconds)
             val next = (pagerState.currentPage + 1) % banners.size
             pagerState.animateScrollToPage(next)
         }
@@ -346,7 +357,7 @@ private fun FlashSaleSection(
     LaunchedEffect(Unit) {
         while (true) {
             remainingMillis = millisUntilEndOfDay()
-            delay(1000)
+            delay(1000.milliseconds)
         }
     }
 

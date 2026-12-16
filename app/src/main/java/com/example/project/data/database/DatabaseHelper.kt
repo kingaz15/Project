@@ -7,21 +7,37 @@ import com.example.project.data.database.DbContract.AccountsTable
 import com.example.project.data.database.DbContract.CartItemsTable
 import com.example.project.data.database.DbContract.CategoriesTable
 import com.example.project.data.database.DbContract.CollectionsTable
+import com.example.project.data.database.DbContract.DisputesTable
 import com.example.project.data.database.DbContract.OrderItemsTable
 import com.example.project.data.database.DbContract.OrdersTable
+import com.example.project.data.database.DbContract.PlatformSettingsTable
 import com.example.project.data.database.DbContract.ProductCollectionsTable
 import com.example.project.data.database.DbContract.ProductsTable
+import com.example.project.data.database.DbContract.SupportMessagesTable
+import com.example.project.data.database.DbContract.VendorProfilesTable
+import com.example.project.data.database.DbContract.VouchersTable
 import com.example.project.data.database.DbContract.WishlistItemsTable
+import com.example.project.data.database.DbContract.WithdrawalsTable
 import com.example.project.data.database.dao.AccountDao
 import com.example.project.data.database.dao.CartDao
 import com.example.project.data.database.dao.CategoryDao
 import com.example.project.data.database.dao.CollectionDao
+import com.example.project.data.database.dao.DisputeDao
 import com.example.project.data.database.dao.OrderDao
+import com.example.project.data.database.dao.PlatformSettingsDao
 import com.example.project.data.database.dao.ProductDao
+import com.example.project.data.database.dao.SupportMessageDao
+import com.example.project.data.database.dao.VendorDao
+import com.example.project.data.database.dao.VoucherDao
 import com.example.project.data.database.dao.WishlistDao
+import com.example.project.data.database.dao.WithdrawalDao
 import com.example.project.model.Account
 import com.example.project.model.Products
 
+/**
+ * Singleton [SQLiteOpenHelper] managing schema creation, incremental migrations (v1 -> v2 -> v3),
+ * WAL concurrency, foreign-key enforcement, and lazy access to all feature DAOs.
+ */
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
     DbContract.DATABASE_NAME,
@@ -32,12 +48,18 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     private val appContext: Context = context.applicationContext
 
     val accountDao: AccountDao by lazy { AccountDao(this) }
+    val vendorDao: VendorDao by lazy { VendorDao(this) }
     val categoryDao: CategoryDao by lazy { CategoryDao(this) }
     val collectionDao: CollectionDao by lazy { CollectionDao(this) }
     val productDao: ProductDao by lazy { ProductDao(appContext, this) }
     val cartDao: CartDao by lazy { CartDao(appContext, this) }
     val wishlistDao: WishlistDao by lazy { WishlistDao(appContext, this) }
     val orderDao: OrderDao by lazy { OrderDao(this) }
+    val voucherDao: VoucherDao by lazy { VoucherDao(this) }
+    val withdrawalDao: WithdrawalDao by lazy { WithdrawalDao(this) }
+    val disputeDao: DisputeDao by lazy { DisputeDao(this) }
+    val supportMessageDao: SupportMessageDao by lazy { SupportMessageDao(this) }
+    val platformSettingsDao: PlatformSettingsDao by lazy { PlatformSettingsDao(this) }
 
     companion object {
         @Volatile
@@ -54,22 +76,14 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
+        // Enforce referential integrity and enable WAL for smoother concurrent reads/writes
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
     }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.inTransaction { database ->
-            database.execSQL(AccountsTable.CREATE_SQL)
-            database.execSQL(CategoriesTable.CREATE_SQL)
-            database.execSQL(CollectionsTable.CREATE_SQL)
-            database.execSQL(ProductsTable.CREATE_SQL)
-            database.execSQL(ProductCollectionsTable.CREATE_SQL)
-            database.execSQL(CartItemsTable.CREATE_SQL)
-            database.execSQL(WishlistItemsTable.CREATE_SQL)
-            database.execSQL(OrdersTable.CREATE_SQL)
-            database.execSQL(OrderItemsTable.CREATE_SQL)
-
+            createAllTables(database)
             DbContract.INDEX_STATEMENTS.forEach { sql ->
                 database.execSQL(sql)
             }
@@ -81,20 +95,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         oldVersion: Int,
         newVersion: Int
     ) {
-        if (oldVersion < 2) {
-            db.inTransaction { database ->
-                // Create any tables missing from earlier v1 local databases
-                database.execSQL(AccountsTable.CREATE_SQL)
-                database.execSQL(CategoriesTable.CREATE_SQL)
-                database.execSQL(CollectionsTable.CREATE_SQL)
-                database.execSQL(ProductsTable.CREATE_SQL)
-                database.execSQL(ProductCollectionsTable.CREATE_SQL)
-                database.execSQL(CartItemsTable.CREATE_SQL)
-                database.execSQL(WishlistItemsTable.CREATE_SQL)
-                database.execSQL(OrdersTable.CREATE_SQL)
-                database.execSQL(OrderItemsTable.CREATE_SQL)
+        db.inTransaction { database ->
+            if (oldVersion < 2) {
+                createAllTables(database)
 
-                // Ensure newer columns exist on pre-existing v1 tables
                 ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_PHONE, "TEXT NOT NULL DEFAULT ''")
                 ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_DEFAULT_ADDRESS, "TEXT NOT NULL DEFAULT ''")
                 ensureColumnExists(database, AccountsTable.TABLE, AccountsTable.COL_ROLE, "TEXT NOT NULL DEFAULT 'USER'")
@@ -111,14 +115,76 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
                 ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IS_LAZMALL, "INTEGER NOT NULL DEFAULT 0")
                 ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_IS_ACTIVE, "INTEGER NOT NULL DEFAULT 1")
                 ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_CREATED_AT, "INTEGER NOT NULL DEFAULT 0")
+            }
 
-                DbContract.INDEX_STATEMENTS.forEach { sql ->
-                    database.execSQL(sql)
-                }
+            // v2 -> v3: introduce marketplace tables (vendors, vouchers, withdrawals, disputes, support, settings)
+            // and extend Products/Orders with ownership, moderation, commission, and escrow columns
+            if (oldVersion < 3) {
+                database.execSQL(VendorProfilesTable.CREATE_SQL)
+                database.execSQL(VouchersTable.CREATE_SQL)
+                database.execSQL(WithdrawalsTable.CREATE_SQL)
+                database.execSQL(DisputesTable.CREATE_SQL)
+                database.execSQL(SupportMessagesTable.CREATE_SQL)
+                database.execSQL(PlatformSettingsTable.CREATE_SQL)
+
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_VENDOR_ID, "INTEGER NULL")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_MODERATION_STATUS, "TEXT NOT NULL DEFAULT 'APPROVED'")
+                ensureColumnExists(database, ProductsTable.TABLE, ProductsTable.COL_MODERATION_NOTE, "TEXT NOT NULL DEFAULT ''")
+
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_VENDOR_ID, "INTEGER NULL")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_SUBTOTAL_AMOUNT, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_DISCOUNT_AMOUNT, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_VOUCHER_CODE, "TEXT NOT NULL DEFAULT ''")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_PLATFORM_COMMISSION_RATE, "REAL NOT NULL DEFAULT 0.10")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_PLATFORM_COMMISSION_AMOUNT, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_VENDOR_NET_AMOUNT, "INTEGER NOT NULL DEFAULT 0")
+                ensureColumnExists(database, OrdersTable.TABLE, OrdersTable.COL_SETTLEMENT_STATUS, "TEXT NOT NULL DEFAULT 'HELD'")
+
+                // Backfill financial fields on legacy v2 orders
+                database.execSQL(
+                    """
+                    UPDATE ${OrdersTable.TABLE}
+                    SET ${OrdersTable.COL_SUBTOTAL_AMOUNT} = ${OrdersTable.COL_TOTAL_AMOUNT},
+                        ${OrdersTable.COL_PLATFORM_COMMISSION_AMOUNT} = CAST(${OrdersTable.COL_TOTAL_AMOUNT} * 0.10 AS INTEGER),
+                        ${OrdersTable.COL_VENDOR_NET_AMOUNT} = ${OrdersTable.COL_TOTAL_AMOUNT} - CAST(${OrdersTable.COL_TOTAL_AMOUNT} * 0.10 AS INTEGER),
+                        ${OrdersTable.COL_SETTLEMENT_STATUS} = CASE
+                            WHEN ${OrdersTable.COL_STATUS} = 'DELIVERED' THEN 'RELEASED'
+                            WHEN ${OrdersTable.COL_STATUS} = 'CANCELLED' THEN 'REFUNDED'
+                            ELSE 'HELD'
+                        END
+                    WHERE ${OrdersTable.COL_SUBTOTAL_AMOUNT} = 0 AND ${OrdersTable.COL_TOTAL_AMOUNT} > 0
+                    """.trimIndent()
+                )
+            }
+
+            DbContract.INDEX_STATEMENTS.forEach { sql ->
+                database.execSQL(sql)
             }
         }
     }
 
+    private fun createAllTables(database: SQLiteDatabase) {
+        database.execSQL(AccountsTable.CREATE_SQL)
+        database.execSQL(VendorProfilesTable.CREATE_SQL)
+        database.execSQL(CategoriesTable.CREATE_SQL)
+        database.execSQL(CollectionsTable.CREATE_SQL)
+        database.execSQL(ProductsTable.CREATE_SQL)
+        database.execSQL(ProductCollectionsTable.CREATE_SQL)
+        database.execSQL(CartItemsTable.CREATE_SQL)
+        database.execSQL(WishlistItemsTable.CREATE_SQL)
+        database.execSQL(OrdersTable.CREATE_SQL)
+        database.execSQL(OrderItemsTable.CREATE_SQL)
+        database.execSQL(VouchersTable.CREATE_SQL)
+        database.execSQL(WithdrawalsTable.CREATE_SQL)
+        database.execSQL(DisputesTable.CREATE_SQL)
+        database.execSQL(SupportMessagesTable.CREATE_SQL)
+        database.execSQL(PlatformSettingsTable.CREATE_SQL)
+    }
+
+    /**
+     * Safely adds a column to an existing table only if it does not already exist,
+     * keeping repeated or partial migrations idempotent.
+     */
     private fun ensureColumnExists(
         db: SQLiteDatabase,
         tableName: String,
@@ -146,7 +212,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         oldVersion: Int,
         newVersion: Int
     ) {
-        // Dev convenience: cleanly reset if an older local build had a higher DB version
         db.inTransaction { database ->
             DbContract.DROP_STATEMENTS.forEach { sql ->
                 database.execSQL(sql)
