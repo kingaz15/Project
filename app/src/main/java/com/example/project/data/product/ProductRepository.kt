@@ -5,11 +5,16 @@ import com.example.project.data.database.DatabaseHelper
 import com.example.project.data.remote.DummyJsonApi
 import com.example.project.data.remote.ProductMapper
 import com.example.project.data.remote.RetrofitClient
+import com.example.project.model.ProductModerationStatus
 import com.example.project.model.Products
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * Repository coordinating local SQLite catalog queries, DummyJSON remote synchronization
+ * (distributing synced items across approved vendors), vendor inventory queries, and admin moderation.
+ */
 class ProductRepository(
     context: Context,
     private val dummyJsonApi: DummyJsonApi = RetrofitClient.dummyJsonApi
@@ -27,6 +32,10 @@ class ProductRepository(
 
     fun insertProducts(products: List<Products>) = productDao.insertProducts(products)
 
+    /**
+     * Fetches remote products from DummyJSON on [Dispatchers.IO], assigns them round-robin to
+     * approved vendors with APPROVED status, and upserts them without overwriting existing vendor/moderation edits.
+     */
     suspend fun syncProductsFromApi(limit: Int = 50): Boolean = withContext(Dispatchers.IO) {
         try {
             val response = dummyJsonApi.getProducts(limit = limit)
@@ -36,10 +45,22 @@ class ProductRepository(
                 .getAllCategories(activeOnly = false)
                 .associate { it.nameResKey to it.id }
 
+            val approvedVendorIds = dbHelper.vendorDao.getApprovedVendorAccountIds()
+
             val mappedProducts = ProductMapper.toProductList(
                 dtos = response.products,
                 categoryIdsByKey = categoryIdsByKey
-            )
+            ).mapIndexed { index, product ->
+                val assignedVendorId = if (approvedVendorIds.isNotEmpty()) {
+                    approvedVendorIds[index % approvedVendorIds.size]
+                } else {
+                    null
+                }
+                product.copy(
+                    vendorId = assignedVendorId,
+                    moderationStatus = ProductModerationStatus.APPROVED
+                )
+            }
             if (mappedProducts.isEmpty()) return@withContext false
 
             val upsertedCount = productDao.upsertProducts(mappedProducts)
@@ -69,9 +90,40 @@ class ProductRepository(
         searchQuery = searchQuery,
         lazMallOnly = lazMallOnly,
         activeOnly = activeOnly,
+        moderationStatus = ProductModerationStatus.APPROVED,
+        approvedVendorsOnly = true,
         limit = limit,
         offset = offset
     )
+
+    /** Returns all products owned by [vendorId], including pending, rejected, and inactive listings. */
+    fun getProductsByVendor(vendorId: Int, limit: Int = 200): List<Products> =
+        productDao.getAllProducts(
+            vendorId = vendorId,
+            activeOnly = false,
+            moderationStatus = null,
+            approvedVendorsOnly = false,
+            limit = limit
+        )
+
+    /** Returns catalog listings across all vendors for the Admin content-moderation queue. */
+    fun getProductsForModeration(
+        moderationStatus: String? = null,
+        limit: Int = 200
+    ): List<Products> = productDao.getAllProducts(
+        activeOnly = false,
+        moderationStatus = moderationStatus,
+        approvedVendorsOnly = false,
+        limit = limit
+    )
+
+    /** Applies an admin moderation verdict (APPROVED / REJECTED) and updates storefront visibility. */
+    fun moderateProduct(
+        productId: Int,
+        status: String,
+        note: String = "",
+        isActive: Boolean = (status == ProductModerationStatus.APPROVED)
+    ): Boolean = productDao.moderateProduct(productId, status, note, isActive)
 
     fun getProductsByCollection(
         collectionCode: String,
@@ -81,6 +133,8 @@ class ProductRepository(
     ): List<Products> = productDao.getAllProducts(
         collectionCode = collectionCode,
         searchQuery = searchQuery,
+        moderationStatus = ProductModerationStatus.APPROVED,
+        approvedVendorsOnly = true,
         limit = limit,
         offset = offset
     )

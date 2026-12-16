@@ -5,9 +5,11 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.example.project.data.database.DbContract.AccountsTable
 import com.example.project.data.database.DbContract.CollectionsTable
 import com.example.project.data.database.DbContract.ProductCollectionsTable
 import com.example.project.data.database.DbContract.ProductsTable
+import com.example.project.data.database.DbContract.VendorProfilesTable
 import com.example.project.data.database.ResourceKeyResolver
 import com.example.project.data.database.getBooleanInt
 import com.example.project.data.database.getIntOrDefault
@@ -16,9 +18,15 @@ import com.example.project.data.database.getLongOrDefault
 import com.example.project.data.database.getStringOrEmpty
 import com.example.project.data.database.inTransaction
 import com.example.project.model.CollectionCode
+import com.example.project.model.ProductModerationStatus
 import com.example.project.model.Products
+import com.example.project.model.VendorApprovalStatus
 import java.util.Locale
 
+/**
+ * DAO managing catalog CRUD, DummyJSON sync upserts, vendor ownership assignment,
+ * admin content moderation, and storefront visibility filtering.
+ */
 class ProductDao(
     private val appContext: Context,
     private val dbHelper: SQLiteOpenHelper
@@ -68,6 +76,10 @@ class ProductDao(
         }
     }
 
+    /**
+     * Upserts remote-synced products while preserving existing vendor ownership,
+     * active state, and admin moderation decisions on already-stored items.
+     */
     fun upsertProducts(products: List<Products>): Int {
         if (products.isEmpty()) return 0
         var changedCount = 0
@@ -101,6 +113,7 @@ class ProductDao(
                         changedCount++
                     }
                 } else {
+                    val preservedVendorId = existing.vendorId ?: product.vendorId
                     val hasChanges = existing.name != resolvedName ||
                         existing.Price != product.Price ||
                         existing.stockQuantity != product.stockQuantity ||
@@ -108,13 +121,19 @@ class ProductDao(
                         existing.categoryId != product.categoryId ||
                         existing.imageKey != resolvedImageKey ||
                         existing.isLazMall != product.isLazMall ||
-                        existing.nameResKey != resolvedNameResKey
+                        existing.nameResKey != resolvedNameResKey ||
+                        existing.vendorId != preservedVendorId
 
                     if (hasChanges) {
                         val updatedRows = db.update(
                             ProductsTable.TABLE,
-                            product.copy(id = existing.id, isActive = existing.isActive)
-                                .toContentValues(includeCreatedAt = false),
+                            product.copy(
+                                id = existing.id,
+                                isActive = existing.isActive,
+                                vendorId = preservedVendorId,
+                                moderationStatus = existing.moderationStatus,
+                                moderationNote = existing.moderationNote
+                            ).toContentValues(includeCreatedAt = false),
                             "${ProductsTable.COL_ID} = ?",
                             arrayOf(existing.id.toString())
                         )
@@ -128,8 +147,45 @@ class ProductDao(
         return changedCount
     }
 
+    /** Backfills any legacy products without a vendor owner to [vendorId]. */
+    fun assignUnownedProductsToVendor(vendorId: Int): Int {
+        val values = ContentValues().apply {
+            put(ProductsTable.COL_VENDOR_ID, vendorId)
+        }
+        return dbHelper.writableDatabase.update(
+            ProductsTable.TABLE,
+            values,
+            "${ProductsTable.COL_VENDOR_ID} IS NULL",
+            null
+        )
+    }
+
+    /**
+     * Applies an admin moderation decision ([ProductModerationStatus]) with an optional note,
+     * automatically hiding rejected products and activating approved ones.
+     */
+    fun moderateProduct(
+        productId: Int,
+        status: String,
+        note: String = "",
+        isActive: Boolean = (status == ProductModerationStatus.APPROVED)
+    ): Boolean {
+        if (status !in ProductModerationStatus.all) return false
+        val values = ContentValues().apply {
+            put(ProductsTable.COL_MODERATION_STATUS, status)
+            put(ProductsTable.COL_MODERATION_NOTE, note.trim())
+            put(ProductsTable.COL_IS_ACTIVE, if (isActive) 1 else 0)
+        }
+        return dbHelper.writableDatabase.update(
+            ProductsTable.TABLE,
+            values,
+            "${ProductsTable.COL_ID} = ?",
+            arrayOf(productId.toString())
+        ) > 0
+    }
+
     private fun findExistingProductInTransaction(
-        db: android.database.sqlite.SQLiteDatabase,
+        db: SQLiteDatabase,
         nameResKey: String,
         name: String
     ): Products? {
@@ -275,12 +331,20 @@ class ProductDao(
         return insertedLinks
     }
 
+    /**
+     * Queries products with optional storefront filters. By default (`activeOnly = true`,
+     * `moderationStatus = APPROVED`, `approvedVendorsOnly = true`), only approved listings
+     * from active, approved vendors are returned to buyers.
+     */
     fun getAllProducts(
         categoryId: Int? = null,
         collectionCode: String? = null,
         searchQuery: String = "",
         lazMallOnly: Boolean = false,
         activeOnly: Boolean = true,
+        vendorId: Int? = null,
+        moderationStatus: String? = ProductModerationStatus.APPROVED,
+        approvedVendorsOnly: Boolean = true,
         limit: Int = 100,
         offset: Int = 0
     ): List<Products> {
@@ -288,7 +352,7 @@ class ProductDao(
         val conditions = mutableListOf<String>()
         val args = mutableListOf<String>()
 
-        val joinClause = if (!collectionCode.isNullOrBlank()) {
+        val collectionJoin = if (!collectionCode.isNullOrBlank()) {
             args.add(collectionCode.trim())
             """
             INNER JOIN ${ProductCollectionsTable.TABLE} pc
@@ -302,8 +366,32 @@ class ProductDao(
             ""
         }
 
+        val vendorJoin = if (approvedVendorsOnly) {
+            """
+            LEFT JOIN ${VendorProfilesTable.TABLE} vp
+                ON vp.${VendorProfilesTable.COL_ACCOUNT_ID} = p.${ProductsTable.COL_VENDOR_ID}
+            LEFT JOIN ${AccountsTable.TABLE} va
+                ON va.${AccountsTable.COL_ID} = p.${ProductsTable.COL_VENDOR_ID}
+            """.trimIndent()
+        } else {
+            ""
+        }
+
         if (activeOnly) {
             conditions.add("p.${ProductsTable.COL_IS_ACTIVE} = 1")
+        }
+        if (vendorId != null) {
+            conditions.add("p.${ProductsTable.COL_VENDOR_ID} = ?")
+            args.add(vendorId.toString())
+        }
+        if (!moderationStatus.isNullOrBlank()) {
+            conditions.add("p.${ProductsTable.COL_MODERATION_STATUS} = ?")
+            args.add(moderationStatus)
+        }
+        if (approvedVendorsOnly) {
+            conditions.add(
+                "(p.${ProductsTable.COL_VENDOR_ID} IS NULL OR (vp.${VendorProfilesTable.COL_APPROVAL_STATUS} = '${VendorApprovalStatus.APPROVED}' AND va.${AccountsTable.COL_IS_ACTIVE} = 1))"
+            )
         }
         if (categoryId != null) {
             conditions.add("p.${ProductsTable.COL_CATEGORY_ID} = ?")
@@ -328,7 +416,7 @@ class ProductDao(
         val orderClause = if (!collectionCode.isNullOrBlank()) {
             "ORDER BY pc.${ProductCollectionsTable.COL_SORT_ORDER} ASC, p.${ProductsTable.COL_ID} ASC"
         } else {
-            "ORDER BY p.${ProductsTable.COL_ID} ASC"
+            "ORDER BY CASE p.${ProductsTable.COL_MODERATION_STATUS} WHEN '${ProductModerationStatus.PENDING}' THEN 0 ELSE 1 END, p.${ProductsTable.COL_ID} DESC"
         }
 
         args.add(limit.toString())
@@ -337,7 +425,8 @@ class ProductDao(
         dbHelper.readableDatabase.rawQuery(
             """
             SELECT p.* FROM ${ProductsTable.TABLE} p
-            $joinClause
+            $collectionJoin
+            $vendorJoin
             $whereClause
             $orderClause
             LIMIT ? OFFSET ?
@@ -432,6 +521,11 @@ class ProductDao(
             } else {
                 putNull(ProductsTable.COL_CATEGORY_ID)
             }
+            if (vendorId != null) {
+                put(ProductsTable.COL_VENDOR_ID, vendorId)
+            } else {
+                putNull(ProductsTable.COL_VENDOR_ID)
+            }
             put(ProductsTable.COL_NAME, resolvedName.trim())
             put(ProductsTable.COL_NAME_RES_KEY, resolvedNameResKey)
             put(ProductsTable.COL_NAME_RESOURCE, nameResource)
@@ -442,6 +536,8 @@ class ProductDao(
             put(ProductsTable.COL_DESCRIPTION, description)
             put(ProductsTable.COL_IS_LAZMALL, if (isLazMall) 1 else 0)
             put(ProductsTable.COL_IS_ACTIVE, if (isActive) 1 else 0)
+            put(ProductsTable.COL_MODERATION_STATUS, moderationStatus.ifBlank { ProductModerationStatus.APPROVED })
+            put(ProductsTable.COL_MODERATION_NOTE, moderationNote)
             if (includeCreatedAt) {
                 val timestamp = if (createdAt > 0L) createdAt else System.currentTimeMillis()
                 put(ProductsTable.COL_CREATED_AT, timestamp)
@@ -485,7 +581,11 @@ class ProductDao(
                 imageKey = imageKey,
                 isLazMall = getBooleanInt(ProductsTable.COL_IS_LAZMALL, default = false),
                 isActive = getBooleanInt(ProductsTable.COL_IS_ACTIVE, default = true),
-                createdAt = getLongOrDefault(ProductsTable.COL_CREATED_AT)
+                createdAt = getLongOrDefault(ProductsTable.COL_CREATED_AT),
+                vendorId = getIntOrNull(ProductsTable.COL_VENDOR_ID),
+                moderationStatus = getStringOrEmpty(ProductsTable.COL_MODERATION_STATUS)
+                    .ifBlank { ProductModerationStatus.APPROVED },
+                moderationNote = getStringOrEmpty(ProductsTable.COL_MODERATION_NOTE)
             )
         }
 

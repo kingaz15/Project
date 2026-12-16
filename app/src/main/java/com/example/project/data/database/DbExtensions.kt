@@ -4,6 +4,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 
+/**
+ * Executes [block] inside a SQLite transaction, committing on normal return and rolling back on exception.
+ */
 internal inline fun <T> SQLiteDatabase.inTransaction(block: (SQLiteDatabase) -> T): T {
     beginTransaction()
     return try {
@@ -12,6 +15,21 @@ internal inline fun <T> SQLiteDatabase.inTransaction(block: (SQLiteDatabase) -> 
         result
     } finally {
         endTransaction()
+    }
+}
+
+/** Kiểm tra bảng [tableName] đã có cột [columnName] chưa (dùng cho migration). */
+internal fun SQLiteDatabase.hasColumn(tableName: String, columnName: String): Boolean {
+    return rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+        val nameIdx = cursor.getColumnIndex("name")
+        var found = false
+        while (cursor.moveToNext()) {
+            if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                found = true
+                break
+            }
+        }
+        found
     }
 }
 
@@ -35,11 +53,27 @@ internal fun Cursor.getLongOrDefault(columnName: String, default: Long = 0L): Lo
     return if (idx >= 0 && !isNull(idx)) getLong(idx) else default
 }
 
+/** Reads a non-null Double column or returns [default] when the column is absent or SQL NULL. */
+internal fun Cursor.getDoubleOrDefault(columnName: String, default: Double = 0.0): Double {
+    val idx = getColumnIndex(columnName)
+    return if (idx >= 0 && !isNull(idx)) getDouble(idx) else default
+}
+
+/** Reads a nullable Double column, returning `null` when absent or SQL NULL (e.g., optional custom vendor commission). */
+internal fun Cursor.getDoubleOrNull(columnName: String): Double? {
+    val idx = getColumnIndex(columnName)
+    return if (idx >= 0 && !isNull(idx)) getDouble(idx) else null
+}
+
 internal fun Cursor.getBooleanInt(columnName: String, default: Boolean = false): Boolean {
     val idx = getColumnIndex(columnName)
     return if (idx >= 0 && !isNull(idx)) getInt(idx) != 0 else default
 }
 
+/**
+ * Resolves Android string and drawable resource identifiers from persisted key names
+ * while safely ignoring HTTP(S) image URLs handled by Coil.
+ */
 internal object ResourceKeyResolver {
 
     fun entryNameOrEmpty(context: Context, resId: Int): String {

@@ -24,7 +24,7 @@ import com.example.project.data.LocalDataAppProvider
 import com.example.project.model.CollectionCode
 import com.example.project.ui.theme.ProjectTheme
 
-/** Số tab hiển thị: Home, Categories, Cart, Wishlist (đã bỏ Account). */
+/** Số tab hiển thị: Home, Categories, Cart, Wishlist. */
 private const val BOTTOM_TAB_COUNT = 4
 
 private const val TAB_HOME = 0
@@ -33,9 +33,8 @@ private const val TAB_CART = 2
 private const val TAB_WISHLIST = 3
 
 /**
- * isLoggedIn / isAdmin được giữ lại trong chữ ký hàm để các màn đang gọi
- * (HomeScreen, LazMallScreen, CartScreen...) không bị lỗi biên dịch.
- * Đăng nhập / đăng xuất / vào Admin giờ nằm trên TopAppBar.
+ * isLoggedIn / isAdmin / onUnsupportedTabClick được giữ lại trong chữ ký hàm để các màn
+ * đang gọi (HomeScreen, LazMallScreen, CartScreen...) không bị lỗi biên dịch.
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -64,7 +63,8 @@ fun NavigationAppBar(
                     TAB_HOME -> "home"
                     TAB_CATEGORIES -> "collection/${CollectionCode.LAZMALL}"
                     TAB_CART -> "cart"
-                    else -> null // Wishlist chưa có màn hình
+                    TAB_WISHLIST -> "wishlist"
+                    else -> null
                 }
 
                 val isSelected = when (index) {
@@ -72,21 +72,17 @@ fun NavigationAppBar(
                     TAB_CATEGORIES -> currentRoute?.startsWith("collection") == true ||
                             currentRoute == "lazmall"
                     TAB_CART -> currentRoute == "cart"
+                    TAB_WISHLIST -> currentRoute == "wishlist"
                     else -> false
                 }
 
                 NavigationBarItem(
                     selected = isSelected,
                     onClick = {
-                        when {
-                            index == TAB_WISHLIST -> {
-                                onUnsupportedTabClick("Wishlist feature is under development")
-                            }
-                            targetRoute != null && !isSelected -> {
-                                navController.navigate(targetRoute) {
-                                    popUpTo("home") { saveState = false }
-                                    launchSingleTop = true
-                                }
+                        if (targetRoute != null && !isSelected) {
+                            navController.navigate(targetRoute) {
+                                popUpTo("home") { saveState = false }
+                                launchSingleTop = true
                             }
                         }
                     },

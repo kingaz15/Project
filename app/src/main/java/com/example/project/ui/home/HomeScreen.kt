@@ -2,6 +2,7 @@ package com.example.project.ui.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -14,12 +15,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,9 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,21 +38,27 @@ import com.example.project.data.LocalDataAppProvider
 import com.example.project.model.Categories
 import com.example.project.model.Products
 import com.example.project.ui.components.CategorySection
+import com.example.project.ui.components.DiscountTag
 import com.example.project.ui.components.EcomOrange
 import com.example.project.ui.components.EcomOrangeLight
 import com.example.project.ui.components.NavigationAppBar
+import com.example.project.ui.components.ProductCard
+import com.example.project.ui.components.ProductDetailSheet
 import com.example.project.ui.components.ProjectTopAppBar
 import com.example.project.ui.utils.ProductThumbnail
-import com.example.project.ui.utils.displayName
 import com.example.project.ui.utils.formatVnd
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 private val ScreenBackground = Color(0xFFF5F5F5)
-private val StarYellow = Color(0xFFFFC107)
 
+/**
+ * Main storefront screen displaying promotional banners, categories, flash sales, and
+ * moderated product listings, while forwarding Vendor, Admin, and My Orders actions from the top bar.
+ */
 @Composable
 fun HomeScreen(
     onCategoryClick: (Categories) -> Unit,
@@ -62,19 +66,26 @@ fun HomeScreen(
     products: List<Products> = emptyList(),
     searchText: String = "",
     onSearchTextChange: (String) -> Unit = {},
-    onAddToCart: (Products) -> Unit = {},
+    onAddToCart: (Products, Int, String) -> Unit = { _, _, _ -> },
+    onBuyNow: (Products, Int, String) -> Unit = { _, _, _ -> },
+    wishlistIds: Set<Int> = emptySet(),
+    onToggleWishlist: (Products) -> Unit = {},
     currentUserName: String? = null,
     isAdmin: Boolean = false,
+    isVendor: Boolean = false,
     cartCount: Int = 0,
     snackbarMessage: String? = null,
     onSnackbarShown: () -> Unit = {},
     onLoginClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
+    onVendorClick: () -> Unit = {},
+    onOrdersClick: () -> Unit = {},
     onCartClick: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var selectedProduct by remember { mutableStateOf<Products?>(null) }
 
     LaunchedEffect(snackbarMessage) {
         if (!snackbarMessage.isNullOrBlank()) {
@@ -98,11 +109,14 @@ fun HomeScreen(
                 onBackButtonClick = {},
                 currentUserName = currentUserName,
                 isAdmin = isAdmin,
+                isVendor = isVendor,
                 searchText = searchText,
                 onSearchTextChange = onSearchTextChange,
                 onLoginClick = onLoginClick,
                 onLogoutClick = onLogoutClick,
                 onAdminClick = onAdminClick,
+                onVendorClick = onVendorClick,
+                onOrdersClick = onOrdersClick,
                 cartCount = cartCount,
                 onCartClick = onCartClick
             )
@@ -158,7 +172,7 @@ fun HomeScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         FlashSaleSection(
                             products = flashSaleProducts,
-                            onAddToCart = onAddToCart
+                            onProductClick = { selectedProduct = it }
                         )
                     }
                 }
@@ -194,13 +208,32 @@ fun HomeScreen(
                 }
             } else {
                 items(products, key = { it.id }) { product ->
-                    ProductGridCard(
+                    ProductCard(
                         product = product,
-                        onAddToCart = onAddToCart
+                        isFavorite = product.id in wishlistIds,
+                        onToggleFavorite = { onToggleWishlist(product) },
+                        onClick = { selectedProduct = product }
                     )
                 }
             }
         }
+    }
+
+    selectedProduct?.let { product ->
+        ProductDetailSheet(
+            product = product,
+            isFavorite = product.id in wishlistIds,
+            onToggleFavorite = { onToggleWishlist(product) },
+            onDismiss = { selectedProduct = null },
+            onAddToCart = { quantity, variant ->
+                onAddToCart(product, quantity, variant)
+                selectedProduct = null
+            },
+            onBuyNow = { quantity, variant ->
+                onBuyNow(product, quantity, variant)
+                selectedProduct = null
+            }
+        )
     }
 }
 
@@ -248,7 +281,7 @@ private fun PromoBannerCarousel() {
 
     LaunchedEffect(pagerState) {
         while (true) {
-            delay(3500)
+            delay(3500.milliseconds)
             val next = (pagerState.currentPage + 1) % banners.size
             pagerState.animateScrollToPage(next)
         }
@@ -339,14 +372,14 @@ private fun PromoBannerCarousel() {
 @Composable
 private fun FlashSaleSection(
     products: List<Products>,
-    onAddToCart: (Products) -> Unit
+    onProductClick: (Products) -> Unit
 ) {
     var remainingMillis by remember { mutableStateOf(millisUntilEndOfDay()) }
 
     LaunchedEffect(Unit) {
         while (true) {
             remainingMillis = millisUntilEndOfDay()
-            delay(1000)
+            delay(1000.milliseconds)
         }
     }
 
@@ -377,7 +410,7 @@ private fun FlashSaleSection(
                     color = EcomOrange,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                    fontStyle = FontStyle.Italic
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 TimeBox(String.format(Locale.US, "%02d", hours))
@@ -394,7 +427,7 @@ private fun FlashSaleSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(products, key = { "flash_${it.id}" }) { product ->
-                    FlashSaleItem(product = product, onAddToCart = onAddToCart)
+                    FlashSaleItem(product = product, onClick = { onProductClick(product) })
                 }
             }
         }
@@ -430,13 +463,17 @@ private fun TimeSeparator() {
 @Composable
 private fun FlashSaleItem(
     product: Products,
-    onAddToCart: (Products) -> Unit
+    onClick: () -> Unit
 ) {
     val sold = product.displaySoldCount()
     val fraction = (sold.toFloat() / (sold + product.stockQuantity).coerceAtLeast(1))
         .coerceIn(0.08f, 1f)
 
-    Column(modifier = Modifier.width(116.dp)) {
+    Column(
+        modifier = Modifier
+            .width(116.dp)
+            .clickable(onClick = onClick)
+    ) {
         Box {
             ProductThumbnail(
                 product = product,
@@ -479,187 +516,6 @@ private fun FlashSaleItem(
                 modifier = Modifier.align(Alignment.Center)
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Button(
-            onClick = { onAddToCart(product) },
-            colors = ButtonDefaults.buttonColors(containerColor = EcomOrange),
-            contentPadding = PaddingValues(0.dp),
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-        ) {
-            Text(text = "Buy now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Product grid card
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ProductGridCard(
-    product: Products,
-    onAddToCart: (Products) -> Unit
-) {
-    val inStock = product.stockQuantity > 0
-
-    Card(
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            Box {
-                ProductThumbnail(
-                    product = product,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                )
-
-                DiscountTag(
-                    percent = product.displayDiscountPercent(),
-                    modifier = Modifier.align(Alignment.TopEnd)
-                )
-
-                if (product.isLazMall) {
-                    Surface(
-                        color = Color(0xFFD0011B),
-                        shape = RoundedCornerShape(bottomEnd = 6.dp),
-                        modifier = Modifier.align(Alignment.TopStart)
-                    ) {
-                        Text(
-                            text = "LazMall",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                if (!inStock) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(color = Color.Black.copy(alpha = 0.6f), shape = CircleShape) {
-                            Text(
-                                text = "SOLD OUT",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(modifier = Modifier.padding(8.dp)) {
-                Text(
-                    text = product.displayName(),
-                    fontSize = 13.sp,
-                    color = Color(0xFF222222),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.heightIn(min = 36.dp)
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = formatVnd(product.Price),
-                    color = EcomOrange,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = formatVnd(product.displayOriginalPrice()),
-                    color = Color.Gray,
-                    fontSize = 11.sp,
-                    textDecoration = TextDecoration.LineThrough,
-                    maxLines = 1
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = StarYellow,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = String.format(Locale.US, "%.1f", product.displayRating()),
-                        fontSize = 11.sp,
-                        color = Color(0xFF555555)
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "Sold ${formatSoldCount(product.displaySoldCount())}",
-                        fontSize = 11.sp,
-                        color = Color.Gray,
-                        maxLines = 1
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { onAddToCart(product) },
-                    enabled = inStock,
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EcomOrange),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(
-                            if (inStock) EcomOrange else Color(0xFFE0E0E0)
-                        )
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddShoppingCart,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (inStock) "Add to Cart" else "Out of stock",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiscountTag(percent: Int, modifier: Modifier = Modifier) {
-    Surface(
-        color = Color(0xFFFFE97A),
-        shape = RoundedCornerShape(bottomStart = 6.dp),
-        modifier = modifier
-    ) {
-        Text(
-            text = "-$percent%",
-            color = EcomOrange,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-        )
     }
 }
 

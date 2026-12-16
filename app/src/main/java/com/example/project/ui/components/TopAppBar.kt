@@ -9,11 +9,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,10 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.project.R
 
-/** Màu thương hiệu dùng chung cho toàn app. */
+/** Brand colors shared across the app. */
 val EcomOrange = Color(0xFFEE4D2D)
 val EcomOrangeLight = Color(0xFFFF7337)
 
+/**
+ * Gradient storefront top bar providing live search, cart badge, login/logout actions,
+ * and role-aware shortcuts to My Orders, Vendor Center (`isVendor`), and Admin Panel (`isAdmin`).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectTopAppBar(
@@ -44,11 +50,14 @@ fun ProjectTopAppBar(
     modifier: Modifier = Modifier,
     currentUserName: String? = null,
     isAdmin: Boolean = false,
+    isVendor: Boolean = false,
     searchText: String = "",
     onSearchTextChange: (String) -> Unit = {},
     onLoginClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
+    onVendorClick: () -> Unit = {},
+    onOrdersClick: () -> Unit = {},
     cartCount: Int = 0,
     onCartClick: () -> Unit = {}
 ) {
@@ -65,7 +74,6 @@ fun ProjectTopAppBar(
                 .statusBarsPadding()
                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
         ) {
-            // Hàng 1: Logo + tài khoản
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -101,14 +109,31 @@ fun ProjectTopAppBar(
                         Text(
                             text = "Hi, $currentUserName",
                             color = Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .widthIn(max = 140.dp)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .widthIn(max = 110.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                    // Role-aware shortcuts: My Orders (all signed-in users), Vendor Center, and Admin Panel
+                    IconButton(onClick = onOrdersClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                            contentDescription = "My Orders",
+                            tint = Color.White
+                        )
+                    }
+                    if (isVendor) {
+                        IconButton(onClick = onVendorClick) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = "Vendor Center",
+                                tint = Color.White
+                            )
+                        }
                     }
                     if (isAdmin) {
                         IconButton(onClick = onAdminClick) {
@@ -131,7 +156,7 @@ fun ProjectTopAppBar(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Hàng 2: Ô tìm kiếm bo tròn + giỏ hàng
+            // Row 2: Rounded product search input + shopping cart badge button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically

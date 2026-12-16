@@ -5,11 +5,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.project.data.cart.CartRepository
 import com.example.project.data.order.OrderRepository
+import com.example.project.data.voucher.VoucherRepository
 import com.example.project.model.CartItemWithProduct
 import com.example.project.model.CheckoutRequest
 import com.example.project.model.OrderPlacementResult
 import com.example.project.model.PaymentMethod
 import com.example.project.model.Products
+import com.example.project.model.Voucher
+import com.example.project.model.VoucherScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,12 +21,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * ViewModel driving the buyer shopping cart, eligible platform/shop voucher discovery,
+ * live discount preview, and multi-vendor split checkout.
+ */
 class CartViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
     private val cartRepository = CartRepository(application)
     private val orderRepository = OrderRepository(application)
+    private val voucherRepository = VoucherRepository(application)
 
     private var currentAccountId: Int? = null
 
@@ -37,6 +46,9 @@ class CartViewModel(
 
     private val _allSelected = MutableStateFlow(false)
     val allSelected: StateFlow<Boolean> = _allSelected.asStateFlow()
+
+    private val _availableVouchers = MutableStateFlow<List<Voucher>>(emptyList())
+    val availableVouchers: StateFlow<List<Voucher>> = _availableVouchers.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -61,6 +73,7 @@ class CartViewModel(
             _totalQuantity.value = 0
             _selectedTotalPrice.value = 0L
             _allSelected.value = false
+            _availableVouchers.value = emptyList()
         } else {
             loadCart()
         }
@@ -71,10 +84,17 @@ class CartViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val (items, totalQty) = withContext(Dispatchers.IO) {
-                    cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
+                val (items, totalQty, vouchers) = withContext(Dispatchers.IO) {
+                    val loadedItems = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    val vendorIds = loadedItems.mapNotNull { it.product.vendorId }.toSet()
+                    val available = voucherRepository.getAvailableVouchersForVendors(vendorIds)
+                    Triple(loadedItems, qty, available)
                 }
                 applyCartSnapshot(items, totalQty)
+                _availableVouchers.value = vouchers
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Unable to load cart: ${e.message}"
             } finally {
@@ -83,9 +103,13 @@ class CartViewModel(
         }
     }
 
+    /**
+     * Thêm vào giỏ kèm phân loại. Cùng sản phẩm nhưng khác [variantLabel] sẽ là các dòng riêng.
+     */
     fun addToCart(
         product: Products,
         quantity: Int = 1,
+        variantLabel: String = "",
         onRequireLogin: () -> Unit = {}
     ) {
         val accountId = currentAccountId
@@ -98,37 +122,93 @@ class CartViewModel(
         viewModelScope.launch {
             try {
                 val (added, items, totalQty) = withContext(Dispatchers.IO) {
-                    val ok = cartRepository.addToCart(accountId, product.id, quantity)
+                    val id = cartRepository.addToCartReturningId(
+                        accountId = accountId,
+                        productId = product.id,
+                        quantity = quantity,
+                        variantLabel = variantLabel
+                    )
                     val refreshed = cartRepository.getCart(accountId)
                     val qty = cartRepository.getTotalQuantity(accountId)
-                    Triple(ok, refreshed, qty)
+                    Triple(id > 0L, refreshed, qty)
                 }
                 applyCartSnapshot(items, totalQty)
+                refreshAvailableVouchers(items)
                 _message.value = if (added) {
                     "Added to cart"
                 } else {
                     "Exceeds stock quantity or product is unavailable"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Error adding to cart: ${e.message}"
             }
         }
     }
 
+    /**
+     * Mua ngay: thêm (kèm phân loại + số lượng), bỏ chọn mọi dòng khác, chỉ chọn đúng dòng vừa thêm,
+     * rồi gọi [onReady] (NavController dùng để chuyển sang CartScreen). Thất bại thì không gọi [onReady].
+     */
+    fun buyNow(
+        product: Products,
+        quantity: Int = 1,
+        variantLabel: String = "",
+        onRequireLogin: () -> Unit = {},
+        onReady: () -> Unit = {}
+    ) {
+        val accountId = currentAccountId
+        if (accountId == null || accountId <= 0) {
+            _message.value = "Please log in to buy products"
+            onRequireLogin()
+            return
+        }
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val (ok, items, totalQty) = withContext(Dispatchers.IO) {
+                    val id = cartRepository.addToCartReturningId(
+                        accountId = accountId,
+                        productId = product.id,
+                        quantity = quantity,
+                        variantLabel = variantLabel
+                    )
+                    val selected = id > 0L && cartRepository.selectOnly(accountId, id.toInt())
+                    val refreshed = cartRepository.getCart(accountId)
+                    val qty = cartRepository.getTotalQuantity(accountId)
+                    Triple(selected, refreshed, qty)
+                }
+                applyCartSnapshot(items, totalQty)
+                if (ok) {
+                    onReady()
+                } else {
+                    _message.value = "Exceeds stock quantity or product is unavailable"
+                }
+            } catch (e: Exception) {
+                _message.value = "Error: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
     fun incrementQuantity(item: CartItemWithProduct) {
-        updateQuantity(item.product.id, item.cartItem.quantity + 1)
+        updateQuantity(item.cartItem.id, item.cartItem.quantity + 1)
     }
 
     fun decrementQuantity(item: CartItemWithProduct) {
-        updateQuantity(item.product.id, item.cartItem.quantity - 1)
+        updateQuantity(item.cartItem.id, item.cartItem.quantity - 1)
     }
 
-    fun updateQuantity(productId: Int, newQuantity: Int) {
+    /** [cartItemId] là id dòng giỏ hàng (CartItem.id), không phải productId. */
+    fun updateQuantity(cartItemId: Int, newQuantity: Int) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             try {
                 val (updated, items, totalQty) = withContext(Dispatchers.IO) {
-                    val ok = cartRepository.updateQuantity(accountId, productId, newQuantity)
+                    val ok = cartRepository.updateQuantity(accountId, cartItemId, newQuantity)
                     val refreshed = cartRepository.getCart(accountId)
                     val qty = cartRepository.getTotalQuantity(accountId)
                     Triple(ok, refreshed, qty)
@@ -137,17 +217,19 @@ class CartViewModel(
                 if (!updated && newQuantity > 0) {
                     _message.value = "Quantity exceeds available stock"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Error updating quantity: ${e.message}"
             }
         }
     }
 
-    fun setItemSelected(productId: Int, isSelected: Boolean) {
+    fun setItemSelected(cartItemId: Int, isSelected: Boolean) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             val (items, totalQty) = withContext(Dispatchers.IO) {
-                cartRepository.setItemSelected(accountId, productId, isSelected)
+                cartRepository.setItemSelected(accountId, cartItemId, isSelected)
                 cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
             }
             applyCartSnapshot(items, totalQty)
@@ -165,14 +247,15 @@ class CartViewModel(
         }
     }
 
-    fun removeFromCart(productId: Int) {
+    fun removeFromCart(cartItemId: Int) {
         val accountId = currentAccountId ?: return
         viewModelScope.launch {
             val (items, totalQty) = withContext(Dispatchers.IO) {
-                cartRepository.removeFromCart(accountId, productId)
+                cartRepository.removeFromCart(accountId, cartItemId)
                 cartRepository.getCart(accountId) to cartRepository.getTotalQuantity(accountId)
             }
             applyCartSnapshot(items, totalQty)
+            refreshAvailableVouchers(items)
         }
     }
 
@@ -183,15 +266,38 @@ class CartViewModel(
                 cartRepository.clearCart(accountId)
             }
             applyCartSnapshot(emptyList(), 0)
+            _availableVouchers.value = emptyList()
         }
     }
 
+    /**
+     * Calculates the real-time discount preview for the currently selected cart items
+     * based on whether [voucher] is platform-wide or scoped to a specific vendor.
+     */
+    fun previewVoucherDiscount(voucher: Voucher?): Long {
+        if (voucher == null) return 0L
+        val selectedItems = _cartItems.value.filter { it.cartItem.isSelected }
+        if (selectedItems.isEmpty()) return 0L
+        val eligibleSubtotal = when (voucher.scope) {
+            VoucherScope.PLATFORM -> selectedItems.sumOf { it.product.Price * it.cartItem.quantity }
+            else -> selectedItems
+                .filter { it.product.vendorId == voucher.vendorId }
+                .sumOf { it.product.Price * it.cartItem.quantity }
+        }
+        return voucher.calculateDiscount(eligibleSubtotal).toLong()
+    }
+
+    /**
+     * Submits checkout for selected cart items with an optional [voucherCode],
+     * splitting items into separate vendor orders and surfacing stock/voucher errors clearly.
+     */
     fun placeOrderFromCart(
         shippingAddress: String,
         receiverName: String,
         receiverPhone: String,
         paymentMethod: String = PaymentMethod.COD,
         note: String = "",
+        voucherCode: String = "",
         onOrderSuccess: (() -> Unit)? = null
     ) {
         val accountId = currentAccountId
@@ -210,7 +316,8 @@ class CartViewModel(
                     receiverPhone = receiverPhone,
                     paymentMethod = paymentMethod,
                     note = note,
-                    selectedOnly = true
+                    selectedOnly = true,
+                    voucherCode = voucherCode.trim()
                 )
 
                 val (result, items, totalQty) = withContext(Dispatchers.IO) {
@@ -221,11 +328,17 @@ class CartViewModel(
                 }
 
                 applyCartSnapshot(items, totalQty)
+                refreshAvailableVouchers(items)
                 _lastOrderResult.value = result
 
                 when (result) {
                     is OrderPlacementResult.Success -> {
-                        _message.value = "Order placed successfully! Order code: ${result.orderWithItems.order.orderCode}"
+                        val codes = result.orders.joinToString(", ") { it.order.orderCode }
+                        _message.value = if (result.orders.size > 1) {
+                            "Placed ${result.orders.size} vendor orders: $codes"
+                        } else {
+                            "Order placed successfully! Order code: ${result.orderWithItems.order.orderCode}"
+                        }
                         onOrderSuccess?.invoke()
                     }
                     OrderPlacementResult.EmptyCart -> {
@@ -233,6 +346,9 @@ class CartViewModel(
                     }
                     OrderPlacementResult.InvalidShippingInfo -> {
                         _message.value = "Please fill in full name, phone number, and shipping address"
+                    }
+                    is OrderPlacementResult.InvalidVoucher -> {
+                        _message.value = "Voucher error: ${result.reason}"
                     }
                     is OrderPlacementResult.InsufficientStock -> {
                         _message.value =
@@ -242,6 +358,8 @@ class CartViewModel(
                         _message.value = "Order failed: ${result.message}"
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Order error: ${e.message}"
             } finally {
@@ -256,6 +374,16 @@ class CartViewModel(
 
     fun clearOrderResult() {
         _lastOrderResult.value = null
+    }
+
+    private fun refreshAvailableVouchers(items: List<CartItemWithProduct>) {
+        viewModelScope.launch {
+            val vendorIds = items.mapNotNull { it.product.vendorId }.toSet()
+            val vouchers = withContext(Dispatchers.IO) {
+                voucherRepository.getAvailableVouchersForVendors(vendorIds)
+            }
+            _availableVouchers.value = vouchers
+        }
     }
 
     private fun applyCartSnapshot(items: List<CartItemWithProduct>, totalQty: Int) {

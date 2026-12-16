@@ -3,7 +3,20 @@ package com.example.project.ui
 import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -16,14 +29,36 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,13 +81,20 @@ import com.example.project.ui.components.EcomOrangeLight
 import com.example.project.viewModel.AccountViewModel
 
 private const val REGISTER_SUCCESS_MESSAGE = "Registration successful"
+private const val VENDOR_REGISTER_SUCCESS_PREFIX = "Vendor registration submitted"
 private val SuccessGreen = Color(0xFF2E7D32)
 
+/**
+ * Authentication screen supporting Login and Registration for both Buyers (`USER`) and
+ * Sellers (`VENDOR`, with shop name & address fields), role-based navigation after sign-in,
+ * and quick-fill demo credential buttons.
+ */
 @Composable
 fun LoginScreen(
     accountViewModel: AccountViewModel,
     onBackClick: () -> Unit,
     onLoginSuccessUser: () -> Unit,
+    onLoginSuccessVendor: () -> Unit = onLoginSuccessUser,
     onLoginSuccessAdmin: () -> Unit
 ) {
     val isLoading by accountViewModel.isLoading.collectAsState()
@@ -60,6 +102,7 @@ fun LoginScreen(
     val focusManager = LocalFocusManager.current
 
     var isLoginTab by rememberSaveable { mutableStateOf(true) }
+    var registerAsVendor by rememberSaveable { mutableStateOf(false) }
 
     // Login fields
     var loginId by rememberSaveable { mutableStateOf("") }
@@ -70,6 +113,8 @@ fun LoginScreen(
     var regUsername by rememberSaveable { mutableStateOf("") }
     var regEmail by rememberSaveable { mutableStateOf("") }
     var regPhone by rememberSaveable { mutableStateOf("") }
+    var regShopName by rememberSaveable { mutableStateOf("") }
+    var regShopAddress by rememberSaveable { mutableStateOf("") }
     var regPassword by remember { mutableStateOf("") }
     var regConfirmPassword by remember { mutableStateOf("") }
 
@@ -78,14 +123,17 @@ fun LoginScreen(
     var awaitingRegister by remember { mutableStateOf(false) }
     var awaitingLogin by remember { mutableStateOf(false) }
 
-    // Theo dõi kết quả register()/lỗi login() từ AccountViewModel.message
     LaunchedEffect(vmMessage, isLoading) {
         if (isLoading || vmMessage.isBlank()) return@LaunchedEffect
 
         if (awaitingRegister) {
             awaitingRegister = false
-            if (vmMessage == REGISTER_SUCCESS_MESSAGE) {
-                successMessage = "Account created! Please log in."
+            if (vmMessage == REGISTER_SUCCESS_MESSAGE || vmMessage.startsWith(VENDOR_REGISTER_SUCCESS_PREFIX)) {
+                successMessage = if (vmMessage.startsWith(VENDOR_REGISTER_SUCCESS_PREFIX)) {
+                    vmMessage
+                } else {
+                    "Account created! Please log in."
+                }
                 errorMessage = null
                 loginId = regUsername.trim()
                 loginPassword = ""
@@ -93,6 +141,8 @@ fun LoginScreen(
                 regUsername = ""
                 regEmail = ""
                 regPhone = ""
+                regShopName = ""
+                regShopAddress = ""
                 regPassword = ""
                 regConfirmPassword = ""
                 isLoginTab = true
@@ -113,6 +163,7 @@ fun LoginScreen(
         successMessage = null
     }
 
+    /** Validates login fields and routes authenticated accounts to Admin, Vendor, or Buyer flows. */
     fun submitLogin() {
         focusManager.clearFocus()
         val id = loginId.trim()
@@ -132,23 +183,27 @@ fun LoginScreen(
             awaitingLogin = false
             if (account != null) {
                 errorMessage = null
-                if (account.role == AccountRole.ADMIN) {
-                    onLoginSuccessAdmin()
-                } else {
-                    onLoginSuccessUser()
+                when (account.role) {
+                    AccountRole.ADMIN -> onLoginSuccessAdmin()
+                    AccountRole.VENDOR -> onLoginSuccessVendor()
+                    else -> onLoginSuccessUser()
                 }
-            } else {
+            } else if (!accountViewModel.message.value.startsWith("Login error")) {
                 errorMessage = "Incorrect username or password!"
+            } else {
+                errorMessage = accountViewModel.message.value.removePrefix("Login error: ")
             }
         }
     }
 
+    /** Validates registration fields and creates either a standard buyer account or a PENDING vendor shop. */
     fun submitRegister() {
         focusManager.clearFocus()
         val fullName = regFullName.trim()
         val username = regUsername.trim()
         val email = regEmail.trim()
         val phone = regPhone.trim()
+        val shopName = regShopName.trim()
 
         errorMessage = when {
             fullName.isEmpty() -> "Please enter your full name"
@@ -156,6 +211,7 @@ fun LoginScreen(
             username.contains(" ") -> "Username must not contain spaces"
             email.isEmpty() -> "Please enter your email"
             !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Invalid email format"
+            registerAsVendor && shopName.length < 3 -> "Shop name must be at least 3 characters"
             phone.isNotEmpty() && !phone.matches(Regex("^0\\d{9,10}$")) ->
                 "Phone number must start with 0 and have 10-11 digits"
             regPassword.length < 8 -> "Password must be at least 8 characters"
@@ -167,13 +223,25 @@ fun LoginScreen(
         successMessage = null
         awaitingRegister = true
         accountViewModel.clearMessage()
-        accountViewModel.register(
-            username = username,
-            email = email,
-            password = regPassword,
-            fullName = fullName,
-            phone = phone
-        )
+        if (registerAsVendor) {
+            accountViewModel.registerVendor(
+                username = username,
+                email = email,
+                password = regPassword,
+                fullName = fullName,
+                shopName = shopName,
+                phone = phone,
+                address = regShopAddress.trim()
+            )
+        } else {
+            accountViewModel.register(
+                username = username,
+                email = email,
+                password = regPassword,
+                fullName = fullName,
+                phone = phone
+            )
+        }
     }
 
     Box(
@@ -232,8 +300,9 @@ fun LoginScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (isLoginTab) "Welcome back! Log in to continue shopping"
-                    else "Create an account to start shopping",
+                    text = if (isLoginTab) "Welcome back! Log in to continue"
+                    else if (registerAsVendor) "Register your Vendor shop (requires Admin approval)"
+                    else "Create a Buyer account to start shopping",
                     color = Color.White.copy(alpha = 0.9f),
                     fontSize = 13.sp
                 )
@@ -248,7 +317,6 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    // Tab switcher
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,7 +344,7 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     if (isLoginTab) {
                         AuthTextField(
@@ -299,6 +367,24 @@ fun LoginScreen(
                             onImeDone = { submitLogin() }
                         )
                     } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = !registerAsVendor,
+                                onClick = { registerAsVendor = false; errorMessage = null },
+                                label = { Text("Buyer Account") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = registerAsVendor,
+                                onClick = { registerAsVendor = true; errorMessage = null },
+                                label = { Text("Vendor Shop") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         AuthTextField(
                             value = regFullName,
                             onValueChange = { regFullName = it; errorMessage = null },
@@ -323,6 +409,24 @@ fun LoginScreen(
                             enabled = !isLoading,
                             keyboardType = KeyboardType.Email
                         )
+                        if (registerAsVendor) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AuthTextField(
+                                value = regShopName,
+                                onValueChange = { regShopName = it; errorMessage = null },
+                                label = "Shop Name",
+                                icon = Icons.Default.Storefront,
+                                enabled = !isLoading
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AuthTextField(
+                                value = regShopAddress,
+                                onValueChange = { regShopAddress = it },
+                                label = "Shop Address (optional)",
+                                icon = Icons.Default.LocationOn,
+                                enabled = !isLoading
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         AuthTextField(
                             value = regPhone,
@@ -396,7 +500,9 @@ fun LoginScreen(
                             )
                         } else {
                             Text(
-                                text = if (isLoginTab) "LOG IN" else "CREATE ACCOUNT",
+                                text = if (isLoginTab) "LOG IN"
+                                else if (registerAsVendor) "REGISTER VENDOR"
+                                else "CREATE ACCOUNT",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -404,18 +510,18 @@ fun LoginScreen(
                     }
 
                     if (isLoginTab) {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
                         HorizontalDivider()
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Quick fill test account (SQLite):",
+                            text = "Quick fill demo accounts (SQLite):",
                             fontSize = 13.sp,
                             color = Color.Gray
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 onClick = {
@@ -427,7 +533,37 @@ fun LoginScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("User Account", color = EcomOrange)
+                                Text("Buyer", color = EcomOrange, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    loginId = "vendor"
+                                    loginPassword = "vendor123"
+                                    errorMessage = null
+                                },
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Vendor", color = EcomOrange, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    loginId = "vendor_pending"
+                                    loginPassword = "vendor123"
+                                    errorMessage = null
+                                },
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Pending Shop", color = EcomOrange, fontSize = 12.sp)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -439,7 +575,7 @@ fun LoginScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Admin Account", color = EcomOrange)
+                                Text("Admin", color = EcomOrange, fontSize = 12.sp)
                             }
                         }
                     }
