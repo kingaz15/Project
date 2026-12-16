@@ -1,17 +1,55 @@
 package com.example.project.ui.cart
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,21 +58,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.example.project.model.Account
 import com.example.project.model.AccountRole
 import com.example.project.model.CartItemWithProduct
 import com.example.project.model.PaymentMethod
+import com.example.project.model.Voucher
+import com.example.project.model.VoucherScope
 import com.example.project.ui.components.NavigationAppBar
+import com.example.project.ui.components.StatusGreen
 import com.example.project.ui.utils.ProductThumbnail
 import com.example.project.ui.utils.displayName
 import com.example.project.ui.utils.formatVnd
 import com.example.project.viewModel.CartViewModel
 import kotlinx.coroutines.launch
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Stateful shopping cart screen binding [CartViewModel] state (variant-aware items, totals,
+ * eligible vouchers) into [CartScreenContent].
+ */
 @Composable
 fun CartScreen(
     cartViewModel: CartViewModel,
@@ -48,17 +92,85 @@ fun CartScreen(
     val totalQuantity by cartViewModel.totalQuantity.collectAsState()
     val selectedTotalPrice by cartViewModel.selectedTotalPrice.collectAsState()
     val allSelected by cartViewModel.allSelected.collectAsState()
+    val availableVouchers by cartViewModel.availableVouchers.collectAsState()
     val isLoading by cartViewModel.isLoading.collectAsState()
     val message by cartViewModel.message.collectAsState()
 
+    CartScreenContent(
+        cartItems = cartItems,
+        totalQuantity = totalQuantity,
+        selectedTotalPrice = selectedTotalPrice,
+        allSelected = allSelected,
+        availableVouchers = availableVouchers,
+        isLoading = isLoading,
+        message = message,
+        currentAccount = currentAccount,
+        onBackButtonClick = onBackButtonClick,
+        onLoginClick = onLoginClick,
+        onOrderPlaced = onOrderPlaced,
+        onClearMessage = cartViewModel::clearMessage,
+        onPreviewVoucherDiscount = cartViewModel::previewVoucherDiscount,
+        onPlaceOrder = { shippingAddress, receiverName, receiverPhone, paymentMethod, note, voucherCode, onOrderSuccess ->
+            cartViewModel.placeOrderFromCart(
+                shippingAddress = shippingAddress,
+                receiverName = receiverName,
+                receiverPhone = receiverPhone,
+                paymentMethod = paymentMethod,
+                note = note,
+                voucherCode = voucherCode,
+                onOrderSuccess = onOrderSuccess
+            )
+        },
+        onSetAllSelected = cartViewModel::setAllSelected,
+        onSetItemSelected = cartViewModel::setItemSelected,
+        onIncrementQuantity = cartViewModel::incrementQuantity,
+        onDecrementQuantity = cartViewModel::decrementQuantity,
+        onRemoveFromCart = cartViewModel::removeFromCart,
+        navController = navController
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CartScreenContent(
+    cartItems: List<CartItemWithProduct>,
+    totalQuantity: Int,
+    selectedTotalPrice: Long,
+    allSelected: Boolean,
+    availableVouchers: List<Voucher>,
+    isLoading: Boolean,
+    message: String?,
+    currentAccount: Account?,
+    onBackButtonClick: () -> Unit,
+    onLoginClick: () -> Unit,
+    onOrderPlaced: () -> Unit,
+    onClearMessage: () -> Unit,
+    onPreviewVoucherDiscount: (Voucher?) -> Long,
+    onPlaceOrder: (
+        shippingAddress: String,
+        receiverName: String,
+        receiverPhone: String,
+        paymentMethod: String,
+        note: String,
+        voucherCode: String,
+        onOrderSuccess: () -> Unit
+    ) -> Unit,
+    onSetAllSelected: (Boolean) -> Unit,
+    onSetItemSelected: (Int, Boolean) -> Unit,
+    onIncrementQuantity: (CartItemWithProduct) -> Unit,
+    onDecrementQuantity: (CartItemWithProduct) -> Unit,
+    onRemoveFromCart: (Int) -> Unit,
+    navController: NavController
+) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showCheckoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
-        if (!message.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(message!!)
-            cartViewModel.clearMessage()
+        val msg = message
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearMessage()
         }
     }
 
@@ -66,20 +178,22 @@ fun CartScreen(
         CheckoutDialog(
             account = currentAccount,
             totalAmount = selectedTotalPrice,
+            availableVouchers = availableVouchers,
+            previewDiscount = onPreviewVoucherDiscount,
             isLoading = isLoading,
             onDismiss = { showCheckoutDialog = false },
-            onConfirm = { receiverName, receiverPhone, shippingAddress, paymentMethod, note ->
-                cartViewModel.placeOrderFromCart(
-                    shippingAddress = shippingAddress,
-                    receiverName = receiverName,
-                    receiverPhone = receiverPhone,
-                    paymentMethod = paymentMethod,
-                    note = note,
-                    onOrderSuccess = {
-                        showCheckoutDialog = false
-                        onOrderPlaced()
-                    }
-                )
+            onConfirm = { receiverName, receiverPhone, shippingAddress, paymentMethod, note, voucherCode ->
+                onPlaceOrder(
+                    shippingAddress,
+                    receiverName,
+                    receiverPhone,
+                    paymentMethod,
+                    note,
+                    voucherCode
+                ) {
+                    showCheckoutDialog = false
+                    onOrderPlaced()
+                }
             }
         )
     }
@@ -214,7 +328,7 @@ fun CartScreen(
                         Checkbox(
                             checked = allSelected,
                             onCheckedChange = { checked ->
-                                cartViewModel.setAllSelected(checked)
+                                onSetAllSelected(checked)
                             }
                         )
                         Text(
@@ -229,14 +343,20 @@ fun CartScreen(
                         contentPadding = PaddingValues(bottom = 12.dp)
                     ) {
                         items(cartItems, key = { it.cartItem.id }) { item ->
+                            // Aggregate quantity across all variants of the same product to cap stock
+                            val totalForProduct = cartItems
+                                .filter { it.product.id == item.product.id }
+                                .sumOf { it.cartItem.quantity }
+
                             CartItemRow(
                                 item = item,
+                                canIncrement = totalForProduct < item.product.stockQuantity,
                                 onToggleSelect = { selected ->
-                                    cartViewModel.setItemSelected(item.product.id, selected)
+                                    onSetItemSelected(item.cartItem.id, selected)
                                 },
-                                onIncrement = { cartViewModel.incrementQuantity(item) },
-                                onDecrement = { cartViewModel.decrementQuantity(item) },
-                                onRemove = { cartViewModel.removeFromCart(item.product.id) }
+                                onIncrement = { onIncrementQuantity(item) },
+                                onDecrement = { onDecrementQuantity(item) },
+                                onRemove = { onRemoveFromCart(item.cartItem.id) }
                             )
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         }
@@ -250,6 +370,7 @@ fun CartScreen(
 @Composable
 private fun CartItemRow(
     item: CartItemWithProduct,
+    canIncrement: Boolean,
     onToggleSelect: (Boolean) -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
@@ -280,6 +401,24 @@ private fun CartItemRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (item.cartItem.variantLabel.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    color = Color(0xFFF2F2F2),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = item.cartItem.variantLabel,
+                        fontSize = 11.sp,
+                        color = Color(0xFF666666),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = formatVnd(item.product.Price),
@@ -312,7 +451,7 @@ private fun CartItemRow(
 
                 IconButton(
                     onClick = onIncrement,
-                    enabled = item.cartItem.quantity < item.product.stockQuantity,
+                    enabled = canIncrement,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -335,10 +474,16 @@ private fun CartItemRow(
     }
 }
 
+/**
+ * Checkout modal collecting receiver shipping details, payment method, and optional
+ * platform/shop voucher code with live subtotal, discount, and final payable breakdown.
+ */
 @Composable
 private fun CheckoutDialog(
     account: Account,
     totalAmount: Long,
+    availableVouchers: List<Voucher>,
+    previewDiscount: (Voucher?) -> Long,
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (
@@ -346,7 +491,8 @@ private fun CheckoutDialog(
         receiverPhone: String,
         shippingAddress: String,
         paymentMethod: String,
-        note: String
+        note: String,
+        voucherCode: String
     ) -> Unit
 ) {
     var receiverName by remember(account.id) { mutableStateOf(account.fullName) }
@@ -354,7 +500,14 @@ private fun CheckoutDialog(
     var shippingAddress by remember(account.id) { mutableStateOf(account.defaultAddress) }
     var paymentMethod by remember { mutableStateOf(PaymentMethod.COD) }
     var note by remember { mutableStateOf("") }
+    var voucherCode by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val matchedVoucher = remember(voucherCode, availableVouchers) {
+        availableVouchers.firstOrNull { it.code.equals(voucherCode.trim(), ignoreCase = true) }
+    }
+    val discount = remember(matchedVoucher, totalAmount) { previewDiscount(matchedVoucher) }
+    val finalTotal = (totalAmount - discount).coerceAtLeast(0L)
 
     AlertDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
@@ -367,10 +520,49 @@ private fun CheckoutDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Total amount: ${formatVnd(totalAmount)}",
+                    text = "Subtotal: ${formatVnd(totalAmount)}",
+                    fontSize = 13.sp,
+                    color = Color.Gray
+                )
+                if (discount > 0L) {
+                    Text(
+                        text = "Voucher Discount: -${formatVnd(discount)}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = StatusGreen
+                    )
+                }
+                Text(
+                    text = "Total Payment: ${formatVnd(finalTotal)}",
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFEE4D2D)
                 )
+
+                OutlinedTextField(
+                    value = voucherCode,
+                    onValueChange = { voucherCode = it.uppercase(Locale.ROOT).trim() },
+                    label = { Text("Voucher Code (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (availableVouchers.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(availableVouchers, key = { it.id }) { voucher ->
+                            val scopeLabel = if (voucher.scope == VoucherScope.PLATFORM) "All" else "Shop"
+                            val selected = voucherCode.equals(voucher.code, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    voucherCode = if (selected) "" else voucher.code
+                                },
+                                label = {
+                                    Text("${voucher.code} ($scopeLabel)", fontSize = 11.sp)
+                                }
+                            )
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = receiverName,
@@ -430,9 +622,9 @@ private fun CheckoutDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (validationError != null) {
+                validationError?.let { err ->
                     Text(
-                        text = validationError!!,
+                        text = err,
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 13.sp
                     )
@@ -445,7 +637,7 @@ private fun CheckoutDialog(
                     if (receiverName.isBlank() || receiverPhone.isBlank() || shippingAddress.isBlank()) {
                         validationError = "Please enter recipient name, phone number, and address."
                     } else {
-                        onConfirm(receiverName, receiverPhone, shippingAddress, paymentMethod, note)
+                        onConfirm(receiverName, receiverPhone, shippingAddress, paymentMethod, note, voucherCode)
                     }
                 },
                 enabled = !isLoading,
@@ -465,16 +657,30 @@ private fun CheckoutDialog(
     )
 }
 
-@Preview
+@Preview(showBackground = true)
 @Composable
 fun CartScreenPreview() {
     val navController = rememberNavController()
-    CartScreen(
-        cartViewModel = viewModel(),
+    CartScreenContent(
+        cartItems = emptyList(),
+        totalQuantity = 0,
+        selectedTotalPrice = 0L,
+        allSelected = false,
+        availableVouchers = emptyList(),
+        isLoading = false,
+        message = null,
         currentAccount = null,
         onBackButtonClick = {},
         onLoginClick = {},
         onOrderPlaced = {},
+        onClearMessage = {},
+        onPreviewVoucherDiscount = { 0L },
+        onPlaceOrder = { _, _, _, _, _, _, _ -> },
+        onSetAllSelected = {},
+        onSetItemSelected = { _, _ -> },
+        onIncrementQuantity = {},
+        onDecrementQuantity = {},
+        onRemoveFromCart = {},
         navController = navController
     )
 }
