@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.example.project.data.database.DbContract.AccountsTable
 import com.example.project.data.database.DbContract.CartItemsTable
 import com.example.project.data.database.DbContract.CategoriesTable
+import com.example.project.data.database.DbContract.ChatboxMessagesTable
 import com.example.project.data.database.DbContract.CollectionsTable
 import com.example.project.data.database.DbContract.DisputesTable
 import com.example.project.data.database.DbContract.OrderItemsTable
@@ -13,6 +14,7 @@ import com.example.project.data.database.DbContract.OrdersTable
 import com.example.project.data.database.DbContract.PlatformSettingsTable
 import com.example.project.data.database.DbContract.ProductCollectionsTable
 import com.example.project.data.database.DbContract.ProductsTable
+import com.example.project.data.database.DbContract.RagEmbeddingCacheTable
 import com.example.project.data.database.DbContract.SupportMessagesTable
 import com.example.project.data.database.DbContract.VendorProfilesTable
 import com.example.project.data.database.DbContract.VouchersTable
@@ -21,11 +23,13 @@ import com.example.project.data.database.DbContract.WithdrawalsTable
 import com.example.project.data.database.dao.AccountDao
 import com.example.project.data.database.dao.CartDao
 import com.example.project.data.database.dao.CategoryDao
+import com.example.project.data.database.dao.ChatboxMessageDao
 import com.example.project.data.database.dao.CollectionDao
 import com.example.project.data.database.dao.DisputeDao
 import com.example.project.data.database.dao.OrderDao
 import com.example.project.data.database.dao.PlatformSettingsDao
 import com.example.project.data.database.dao.ProductDao
+import com.example.project.data.database.dao.RagEmbeddingCacheDao
 import com.example.project.data.database.dao.SupportMessageDao
 import com.example.project.data.database.dao.VendorDao
 import com.example.project.data.database.dao.VoucherDao
@@ -35,7 +39,7 @@ import com.example.project.model.Account
 import com.example.project.model.Products
 
 /**
- * Singleton [SQLiteOpenHelper] managing schema creation, incremental migrations (v1 -> v2 -> v3),
+ * Singleton [SQLiteOpenHelper] managing schema creation, incremental migrations (v1 -> v6),
  * WAL concurrency, foreign-key enforcement, and lazy access to all feature DAOs.
  */
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(
@@ -60,6 +64,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     val disputeDao: DisputeDao by lazy { DisputeDao(this) }
     val supportMessageDao: SupportMessageDao by lazy { SupportMessageDao(this) }
     val platformSettingsDao: PlatformSettingsDao by lazy { PlatformSettingsDao(this) }
+    val chatboxMessageDao: ChatboxMessageDao by lazy { ChatboxMessageDao(this) }
+    val ragEmbeddingCacheDao: RagEmbeddingCacheDao by lazy { RagEmbeddingCacheDao(this) }
 
     companion object {
         @Volatile
@@ -155,6 +161,11 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
                     WHERE ${OrdersTable.COL_SUBTOTAL_AMOUNT} = 0 AND ${OrdersTable.COL_TOTAL_AMOUNT} > 0
                     """.trimIndent()
                 )
+            }
+
+            if (oldVersion < 6) {
+                database.execSQL(ChatboxMessagesTable.CREATE_SQL)
+                database.execSQL(RagEmbeddingCacheTable.CREATE_SQL)
             }
 
             DbContract.INDEX_STATEMENTS.forEach { sql ->
@@ -255,6 +266,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         database.execSQL(DisputesTable.CREATE_SQL)
         database.execSQL(SupportMessagesTable.CREATE_SQL)
         database.execSQL(PlatformSettingsTable.CREATE_SQL)
+        database.execSQL(ChatboxMessagesTable.CREATE_SQL)
+        database.execSQL(RagEmbeddingCacheTable.CREATE_SQL)
     }
 
     /**

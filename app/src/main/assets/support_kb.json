@@ -1,0 +1,161 @@
+[
+  {
+    "id": "kb_order_tracking",
+    "category": "ORDERS",
+    "title": "Order Tracking and Order Statuses",
+    "content": "You can track all your orders in Account -> My Orders. Each order goes through standard statuses: PENDING (awaiting vendor confirmation), CONFIRMED (packed and prepared by the shop), SHIPPING (in transit to your address), DELIVERED (completed delivery), and CANCELLED (cancelled before completion). Each order has a unique orderCode such as ORD-...",
+    "keywords": [
+      "order",
+      "track",
+      "tracking",
+      "status",
+      "pending",
+      "confirmed",
+      "shipping",
+      "delivered",
+      "cancelled",
+      "my orders",
+      "don hang",
+      "theo doi don",
+      "trang thai",
+      "kiem tra don"
+    ]
+  },
+  {
+    "id": "kb_cancellation_stock",
+    "category": "CANCELLATION",
+    "title": "Order Cancellation and Automatic Stock Restoration",
+    "content": "Orders that are not yet DELIVERED, CANCELLED, or REFUNDED can be cancelled. When an order transitions to CANCELLED or REFUNDED, the escrow settlement status automatically becomes REFUNDED and all purchased item quantities are immediately restored back to the shop's product stock. Completed DELIVERED orders cannot be cancelled directly; use a Dispute if there is an issue.",
+    "keywords": [
+      "cancel",
+      "cancellation",
+      "stock",
+      "restore",
+      "inventory",
+      "refund",
+      "huy don",
+      "hoan kho",
+      "ton kho",
+      "huy don hang"
+    ]
+  },
+  {
+    "id": "kb_checkout_escrow_dispute",
+    "category": "PAYMENTS_DISPUTES",
+    "title": "Multi-Vendor Checkout, Escrow Protection, and Admin Disputes",
+    "content": "During checkout, selected cart items from different shops are automatically split into separate orders per vendor, with platform commission locked at checkout (default 10% unless overridden by vendor settings). Buyer payments start in HELD escrow status. Funds move to RELEASED only when the order is DELIVERED and has no OPEN dispute. If an item arrives damaged, wrong, or missing, buyers can open a Dispute in My Orders. Platform Admins arbitrate OPEN disputes and can issue a REFUNDED decision, returning funds to the buyer and restoring stock.",
+    "keywords": [
+      "checkout",
+      "multi-vendor",
+      "escrow",
+      "held",
+      "released",
+      "refunded",
+      "refund",
+      "return",
+      "dispute",
+      "admin",
+      "commission",
+      "thanh toan",
+      "hoan tien",
+      "doi tra",
+      "tranh chap",
+      "khieu nai",
+      "ky quy"
+    ]
+  },
+  {
+    "id": "kb_vouchers_discounts",
+    "category": "VOUCHERS",
+    "title": "Platform Vouchers vs Vendor Vouchers and Eligibility",
+    "content": "The marketplace supports two voucher scopes: PLATFORM vouchers (usable across eligible orders on the platform, e.g., LAZADA10 for 10% off up to 200,000 VND on orders from 200,000 VND, or FREESHIP50K for 50,000 VND off orders from 300,000 VND) and VENDOR vouchers (valid only for items from that specific shop, e.g., TECH50K for 50,000 VND off orders from 500,000 VND at Tech Shop, or BEAUTY15 for 15% off up to 100,000 VND from 300,000 VND at Beauty Hub). Vouchers require active status, remaining usage quota, and meeting the minimum order subtotal.",
+    "keywords": [
+      "voucher",
+      "promo",
+      "discount",
+      "coupon",
+      "code",
+      "platform",
+      "vendor",
+      "lazada10",
+      "freeship50k",
+      "tech50k",
+      "beauty15",
+      "ma giam gia",
+      "khuyen mai",
+      "uu dai",
+      "ap dung ma"
+    ]
+  },
+  {
+    "id": "kb_shipping_collections_variants",
+    "category": "SHOPPING",
+    "title": "Shipping, LazMall Collections, and Product Variants",
+    "content": "Products are organized into collections including LAZMALL (verified/high-rated official products), EVERYDAY (value items up to 700,000 VND), GROCERY, FREE_SHIPPING (qualifying orders from 300,000 VND), DAILY, and TAOBAO. Many products offer selectable variants (such as color, size, or capacity) in the product detail sheet; your chosen variant label is saved separately in Cart and Order history. Payment methods include Cash on Delivery, E-Wallet, and Bank Transfer.",
+    "keywords": [
+      "shipping",
+      "delivery",
+      "free shipping",
+      "lazmall",
+      "everyday",
+      "grocery",
+      "daily",
+      "taobao",
+      "variant",
+      "size",
+      "color",
+      "payment",
+      "giao hang",
+      "van chuyen",
+      "mien phi van chuyen",
+      "phan loai",
+      "bien the",
+      "mau sac",
+      "kich thuoc"
+    ]
+  },
+  {
+    "id": "kb_shop_chat_escalation",
+    "category": "SUPPORT",
+    "title": "How to Chat Directly with a Shop (Vendor)",
+    "content": "This 24/7 Customer Support Chatbox helps with general policies, live order lookups, vouchers, and product recommendations. If you need to negotiate delivery timing, ask detailed item questions, or message the seller directly about a specific order, open Account -> My Orders, select your order, and tap 'Chat Shop' to open the direct Buyer-Vendor message thread.",
+    "keywords": [
+      "chat shop",
+      "contact shop",
+      "message seller",
+      "vendor chat",
+      "talk to human",
+      "shop support",
+      "nhan tin shop",
+      "lien he shop",
+      "hoi shop",
+      "nguoi ban",
+      "tu van"
+    ]
+  },
+  {
+    "id": "kb_account_roles_vendor_onboarding",
+    "category": "ACCOUNTS",
+    "title": "Account Roles and Becoming an Approved Vendor",
+    "content": "Accounts have three roles: USER (buyer), VENDOR (seller), and ADMIN (platform governance). Guests can browse the catalog and ask general support questions, while signing in unlocks Cart, Wishlist, Checkout, Order tracking, Disputes, and direct Shop Chat. To sell on the platform, register a vendor account with your shop name, contact details, and bank payout info. New vendor shops start in PENDING approval status and become visible on the storefront once approved by an Admin (APPROVED); products also require Admin moderation approval and active status.",
+    "keywords": [
+      "account",
+      "login",
+      "register",
+      "sign in",
+      "role",
+      "user",
+      "vendor",
+      "admin",
+      "seller",
+      "shop approval",
+      "pending",
+      "tai khoan",
+      "dang nhap",
+      "dang ky",
+      "ban hang",
+      "mo shop",
+      "duyet shop"
+    ]
+  }
+]

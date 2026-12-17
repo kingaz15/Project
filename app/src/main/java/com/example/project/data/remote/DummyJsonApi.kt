@@ -6,6 +6,6 @@ import retrofit2.http.Query
 interface DummyJsonApi {
     @GET("products")
     suspend fun getProducts(
-        @Query("limit") limit: Int = 50
+        @Query("limit") limit: Int = 0
     ): DummyProductsResponse
 }

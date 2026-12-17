@@ -345,7 +345,7 @@ class ProductDao(
         vendorId: Int? = null,
         moderationStatus: String? = ProductModerationStatus.APPROVED,
         approvedVendorsOnly: Boolean = true,
-        limit: Int = 100,
+        limit: Int = 500,
         offset: Int = 0
     ): List<Products> {
         val productList = mutableListOf<Products>()
