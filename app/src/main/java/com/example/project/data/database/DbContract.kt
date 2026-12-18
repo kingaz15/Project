@@ -1,14 +1,15 @@
 package com.example.project.data.database
 
 /**
- * Central SQLite schema definition (version 5), table/column constants, indexes, and DDL scripts
+ * Central SQLite schema definition (version 6), table/column constants, indexes, and DDL scripts
  * covering accounts, vendor profiles, catalog moderation, product variants in cart/orders,
- * wishlists, orders/escrow, vouchers, payouts, disputes, support chat, and platform-wide settings.
+ * wishlists, orders/escrow, vouchers, payouts, disputes, support chat, platform-wide settings,
+ * and automated CSKH chatbox + RAG embedding cache.
  */
 object DbContract {
 
     const val DATABASE_NAME = "EcommerceDB.db"
-    const val DATABASE_VERSION = 5
+    const val DATABASE_VERSION = 6
 
     object AccountsTable {
         const val TABLE = "Accounts"
@@ -505,6 +506,53 @@ object DbContract {
         """.trimIndent()
     }
 
+    /** Stores 24/7 automated CSKH chatbox messages per account (or guest when accountId is NULL). */
+    object ChatboxMessagesTable {
+        const val TABLE = "ChatboxMessages"
+        const val COL_ID = "id"
+        const val COL_ACCOUNT_ID = "accountId"
+        const val COL_SENDER = "sender"
+        const val COL_CONTENT = "content"
+        const val COL_ACTION_TYPE = "actionType"
+        const val COL_ACTION_PAYLOAD = "actionPayload"
+        const val COL_SOURCE_TYPE = "sourceType"
+        const val COL_CREATED_AT = "createdAt"
+
+        val CREATE_SQL = """
+            CREATE TABLE IF NOT EXISTS $TABLE (
+                $COL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $COL_ACCOUNT_ID INTEGER NULL,
+                $COL_SENDER TEXT NOT NULL,
+                $COL_CONTENT TEXT NOT NULL,
+                $COL_ACTION_TYPE TEXT NOT NULL DEFAULT 'NONE',
+                $COL_ACTION_PAYLOAD TEXT NOT NULL DEFAULT '',
+                $COL_SOURCE_TYPE TEXT NOT NULL DEFAULT 'LOCAL_FALLBACK',
+                $COL_CREATED_AT INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY ($COL_ACCOUNT_ID)
+                    REFERENCES ${AccountsTable.TABLE}(${AccountsTable.COL_ID})
+                    ON DELETE CASCADE
+            )
+        """.trimIndent()
+    }
+
+    /** Caches vector embeddings for RAG knowledge chunks keyed by chunkId and contentHash. */
+    object RagEmbeddingCacheTable {
+        const val TABLE = "RagEmbeddingCache"
+        const val COL_CHUNK_ID = "chunkId"
+        const val COL_CONTENT_HASH = "contentHash"
+        const val COL_EMBEDDING_JSON = "embeddingJson"
+        const val COL_UPDATED_AT = "updatedAt"
+
+        val CREATE_SQL = """
+            CREATE TABLE IF NOT EXISTS $TABLE (
+                $COL_CHUNK_ID TEXT PRIMARY KEY,
+                $COL_CONTENT_HASH TEXT NOT NULL,
+                $COL_EMBEDDING_JSON TEXT NOT NULL,
+                $COL_UPDATED_AT INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent()
+    }
+
     /** Secondary indexes optimizing storefront queries, vendor dashboards, moderation queues, and chat threads. */
     val INDEX_STATEMENTS = listOf(
         "CREATE INDEX IF NOT EXISTS idx_categories_order ON ${CategoriesTable.TABLE}(${CategoriesTable.COL_SORT_ORDER})",
@@ -524,10 +572,13 @@ object DbContract {
         "CREATE INDEX IF NOT EXISTS idx_vouchers_scope_vendor ON ${VouchersTable.TABLE}(${VouchersTable.COL_SCOPE}, ${VouchersTable.COL_VENDOR_ID})",
         "CREATE INDEX IF NOT EXISTS idx_withdrawals_vendor_status ON ${WithdrawalsTable.TABLE}(${WithdrawalsTable.COL_VENDOR_ID}, ${WithdrawalsTable.COL_STATUS})",
         "CREATE INDEX IF NOT EXISTS idx_disputes_status ON ${DisputesTable.TABLE}(${DisputesTable.COL_STATUS})",
-        "CREATE INDEX IF NOT EXISTS idx_support_thread ON ${SupportMessagesTable.TABLE}(${SupportMessagesTable.COL_VENDOR_ID}, ${SupportMessagesTable.COL_BUYER_ID}, ${SupportMessagesTable.COL_CREATED_AT} ASC)"
+        "CREATE INDEX IF NOT EXISTS idx_support_thread ON ${SupportMessagesTable.TABLE}(${SupportMessagesTable.COL_VENDOR_ID}, ${SupportMessagesTable.COL_BUYER_ID}, ${SupportMessagesTable.COL_CREATED_AT} ASC)",
+        "CREATE INDEX IF NOT EXISTS idx_chatbox_account_created ON ${ChatboxMessagesTable.TABLE}(${ChatboxMessagesTable.COL_ACCOUNT_ID}, ${ChatboxMessagesTable.COL_CREATED_AT} ASC)"
     )
 
     val DROP_STATEMENTS = listOf(
+        "DROP TABLE IF EXISTS ${RagEmbeddingCacheTable.TABLE}",
+        "DROP TABLE IF EXISTS ${ChatboxMessagesTable.TABLE}",
         "DROP TABLE IF EXISTS ${SupportMessagesTable.TABLE}",
         "DROP TABLE IF EXISTS ${DisputesTable.TABLE}",
         "DROP TABLE IF EXISTS ${WithdrawalsTable.TABLE}",

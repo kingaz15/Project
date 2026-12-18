@@ -1,6 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun localConfigValue(key: String, defaultValue: String = ""): String {
+    val raw = localProperties.getProperty(key)
+        ?.trim()
+        ?.removeSurrounding("\"")
+        ?.takeIf { it.isNotEmpty() }
+        ?: defaultValue
+    return raw.replace("\\", "\\\\").replace("\"", "\\\"")
 }
 
 android {
@@ -15,6 +33,14 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "GEMINI_API_KEY", "\"${localConfigValue("GEMINI_API_KEY", "")}\"")
+        buildConfigField("String", "GEMINI_MODEL", "\"${localConfigValue("GEMINI_MODEL", "gemini-3.5-flash-lite")}\"")
+        buildConfigField(
+            "String",
+            "GEMINI_EMBEDDING_MODEL",
+            "\"${localConfigValue("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")}\""
+        )
     }
 
     buildTypes {
@@ -32,6 +58,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

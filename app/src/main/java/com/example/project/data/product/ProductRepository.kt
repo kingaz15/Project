@@ -36,7 +36,7 @@ class ProductRepository(
      * Fetches remote products from DummyJSON on [Dispatchers.IO], assigns them round-robin to
      * approved vendors with APPROVED status, and upserts them without overwriting existing vendor/moderation edits.
      */
-    suspend fun syncProductsFromApi(limit: Int = 50): Boolean = withContext(Dispatchers.IO) {
+    suspend fun syncProductsFromApi(limit: Int = 0): Boolean = withContext(Dispatchers.IO) {
         try {
             val response = dummyJsonApi.getProducts(limit = limit)
             if (response.products.isEmpty()) return@withContext false
@@ -82,7 +82,7 @@ class ProductRepository(
         searchQuery: String = "",
         lazMallOnly: Boolean = false,
         activeOnly: Boolean = true,
-        limit: Int = 100,
+        limit: Int = 500,
         offset: Int = 0
     ): List<Products> = productDao.getAllProducts(
         categoryId = categoryId,
@@ -97,7 +97,7 @@ class ProductRepository(
     )
 
     /** Returns all products owned by [vendorId], including pending, rejected, and inactive listings. */
-    fun getProductsByVendor(vendorId: Int, limit: Int = 200): List<Products> =
+    fun getProductsByVendor(vendorId: Int, limit: Int = 500): List<Products> =
         productDao.getAllProducts(
             vendorId = vendorId,
             activeOnly = false,
@@ -109,7 +109,7 @@ class ProductRepository(
     /** Returns catalog listings across all vendors for the Admin content-moderation queue. */
     fun getProductsForModeration(
         moderationStatus: String? = null,
-        limit: Int = 200
+        limit: Int = 500
     ): List<Products> = productDao.getAllProducts(
         activeOnly = false,
         moderationStatus = moderationStatus,
@@ -128,7 +128,7 @@ class ProductRepository(
     fun getProductsByCollection(
         collectionCode: String,
         searchQuery: String = "",
-        limit: Int = 100,
+        limit: Int = 500,
         offset: Int = 0
     ): List<Products> = productDao.getAllProducts(
         collectionCode = collectionCode,

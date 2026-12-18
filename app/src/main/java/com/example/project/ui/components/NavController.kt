@@ -23,11 +23,13 @@ import com.example.project.ui.buyer.BuyerOrdersScreen
 import com.example.project.ui.cart.CartScreen
 import com.example.project.ui.features.LazMallScreen
 import com.example.project.ui.home.HomeScreen
+import com.example.project.ui.support.SupportChatboxScreen
 import com.example.project.ui.vendor.VendorScreen
 import com.example.project.ui.wishlist.WishlistScreen
 import com.example.project.viewModel.AccountViewModel
 import com.example.project.viewModel.CartViewModel
 import com.example.project.viewModel.ProductViewModel
+import com.example.project.viewModel.SupportChatboxViewModel
 import com.example.project.viewModel.WishlistViewModel
 
 /**
@@ -42,6 +44,7 @@ fun AppNavigation() {
     val productViewModel: ProductViewModel = viewModel()
     val cartViewModel: CartViewModel = viewModel()
     val wishlistViewModel: WishlistViewModel = viewModel()
+    val supportChatboxViewModel: SupportChatboxViewModel = viewModel()
 
     val currentAccount by accountViewModel.account.collectAsState()
     val allProducts by productViewModel.products.collectAsState()
@@ -64,6 +67,7 @@ fun AppNavigation() {
     LaunchedEffect(currentAccount?.id) {
         cartViewModel.bindAccount(currentAccount?.id)
         wishlistViewModel.bindAccount(currentAccount?.id)
+        supportChatboxViewModel.bindAccount(currentAccount?.id)
     }
 
     val navigateToLogin: () -> Unit = {
@@ -159,6 +163,11 @@ fun AppNavigation() {
                     }
                 },
                 onCartClick = navigateToCart,
+                onSupportClick = {
+                    navController.navigate("support_chatbox") {
+                        launchSingleTop = true
+                    }
+                },
                 onCategoryClick = { category ->
                     val collectionCode = when (category.id) {
                         1 -> CollectionCode.LAZMALL
@@ -295,6 +304,29 @@ fun AppNavigation() {
                 currentAccount = currentAccount,
                 onBackClick = { navController.popBackStack() },
                 onLoginClick = navigateToLogin
+            )
+        }
+
+        // Automated 24/7 CSKH chatbox powered by Hybrid Vector RAG and offline fallback
+        composable("support_chatbox") {
+            val chatboxUiState by supportChatboxViewModel.uiState.collectAsState()
+            SupportChatboxScreen(
+                uiState = chatboxUiState,
+                onBackClick = { navController.popBackStack() },
+                onSendMessage = { message -> supportChatboxViewModel.sendMessage(message) },
+                onQuickReplyClick = { chip -> supportChatboxViewModel.onQuickReplyClick(chip) },
+                onClearChat = { supportChatboxViewModel.clearChat() },
+                onSnackbarShown = { supportChatboxViewModel.clearSnackbar() },
+                onOpenOrders = {
+                    navController.navigate("orders") {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenCart = navigateToCart,
+                onSearchProduct = { query ->
+                    productViewModel.searchProducts(query)
+                    navController.popBackStack("home", inclusive = false)
+                }
             )
         }
 
