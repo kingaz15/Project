@@ -16,21 +16,50 @@ import com.example.project.data.database.getIntOrDefault
 import com.example.project.data.database.getIntOrNull
 import com.example.project.data.database.getLongOrDefault
 import com.example.project.data.database.getStringOrEmpty
+import com.example.project.data.database.hasColumn
 import com.example.project.data.database.inTransaction
 import com.example.project.model.CollectionCode
 import com.example.project.model.ProductModerationStatus
 import com.example.project.model.Products
 import com.example.project.model.VendorApprovalStatus
+import com.example.project.ui.utils.descriptionWithVariants
+import com.example.project.ui.utils.variantsInputOf
 import java.util.Locale
 
 /**
  * DAO managing catalog CRUD, DummyJSON sync upserts, vendor ownership assignment,
  * admin content moderation, and storefront visibility filtering.
+ *
+ * Bảo vệ dữ liệu khi đồng bộ API:
+ * - Chỉ khớp sản phẩm đồng bộ theo nameResKey (không khớp theo tên nữa).
+ * - Sản phẩm đã được Admin/Vendor sửa qua [updateProduct] bị khóa (cột syncLocked = 1), sync bỏ qua hoàn toàn.
+ * - Sync không bao giờ ghi đè tồn kho (stock giảm theo đơn hàng) và giữ lại dòng "variants:".
  */
 class ProductDao(
     private val appContext: Context,
     private val dbHelper: SQLiteOpenHelper
 ) {
+
+    @Volatile
+    private var syncLockColumnReady = false
+
+    /**
+     * Thêm cột syncLocked (INTEGER NOT NULL DEFAULT 0) vào Products nếu chưa có.
+     * Idempotent, chạy tối đa một lần mỗi tiến trình; không cần bump DATABASE_VERSION.
+     */
+    private fun ensureSyncLockColumn() {
+        if (syncLockColumnReady) return
+        synchronized(this) {
+            if (syncLockColumnReady) return
+            val db = dbHelper.writableDatabase
+            if (!db.hasColumn(ProductsTable.TABLE, COL_SYNC_LOCKED)) {
+                db.execSQL(
+                    "ALTER TABLE ${ProductsTable.TABLE} ADD COLUMN $COL_SYNC_LOCKED INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+            syncLockColumnReady = true
+        }
+    }
 
     fun insertProduct(product: Products): Long {
         if (product.Price < 0 || product.stockQuantity < 0) return -1
@@ -77,11 +106,15 @@ class ProductDao(
     }
 
     /**
-     * Upserts remote-synced products while preserving existing vendor ownership,
-     * active state, and admin moderation decisions on already-stored items.
+     * Upserts remote-synced products.
+     * - Khớp theo nameResKey (định danh ổn định của hàng đồng bộ). Sản phẩm không có nameResKey
+     *   chỉ được chèn nếu CHƯA có hàng nào trùng tên, và không bao giờ được cập nhật.
+     * - Hàng bị khóa (đã sửa thủ công) bị bỏ qua hoàn toàn.
+     * - Hàng chưa khóa: giữ nguyên tồn kho, trạng thái kiểm duyệt, vendor, isActive và dòng "variants:".
      */
     fun upsertProducts(products: List<Products>): Int {
         if (products.isEmpty()) return 0
+        ensureSyncLockColumn()
         var changedCount = 0
         dbHelper.writableDatabase.inTransaction { db ->
             products.forEach { product ->
@@ -97,13 +130,21 @@ class ProductDao(
                     ResourceKeyResolver.entryNameOrEmpty(appContext, product.imageResource)
                 }.trim()
 
-                val existing = findExistingProductInTransaction(
-                    db = db,
-                    nameResKey = resolvedNameResKey,
-                    name = resolvedName
-                )
+                // Không có định danh ổn định: chỉ chèn nếu chưa trùng tên, tuyệt đối không ghi đè hàng sẵn có
+                if (resolvedNameResKey.isBlank()) {
+                    if (resolvedName.isNotBlank() && !existsByNameInTransaction(db, resolvedName)) {
+                        val insertedId = db.insert(
+                            ProductsTable.TABLE,
+                            null,
+                            product.toContentValues(includeCreatedAt = true)
+                        )
+                        if (insertedId > 0) changedCount++
+                    }
+                    return@forEach
+                }
 
-                if (existing == null) {
+                val existingEntry = findSyncedProductInTransaction(db, resolvedNameResKey)
+                if (existingEntry == null) {
                     val insertedId = db.insert(
                         ProductsTable.TABLE,
                         null,
@@ -112,34 +153,49 @@ class ProductDao(
                     if (insertedId > 0) {
                         changedCount++
                     }
-                } else {
-                    val preservedVendorId = existing.vendorId ?: product.vendorId
-                    val hasChanges = existing.name != resolvedName ||
+                    return@forEach
+                }
+
+                val (existing, isLocked) = existingEntry
+                // Admin/Vendor đã sửa sản phẩm này: sync không được đụng tới
+                if (isLocked) return@forEach
+
+                // Giữ lại dòng "variants:" nếu dữ liệu API không có
+                val keptVariants = variantsInputOf(existing.description)
+                val mergedDescription =
+                    if (keptVariants.isNotBlank() && variantsInputOf(product.description).isBlank()) {
+                        descriptionWithVariants(product.description, keptVariants)
+                    } else {
+                        product.description
+                    }
+
+                val preservedVendorId = existing.vendorId ?: product.vendorId
+                // Không so sánh/ghi đè stockQuantity: tồn kho là trạng thái cục bộ (đơn hàng trừ kho)
+                val hasChanges = existing.name != resolvedName ||
                         existing.Price != product.Price ||
-                        existing.stockQuantity != product.stockQuantity ||
-                        existing.description != product.description ||
+                        existing.description != mergedDescription ||
                         existing.categoryId != product.categoryId ||
                         existing.imageKey != resolvedImageKey ||
                         existing.isLazMall != product.isLazMall ||
-                        existing.nameResKey != resolvedNameResKey ||
                         existing.vendorId != preservedVendorId
 
-                    if (hasChanges) {
-                        val updatedRows = db.update(
-                            ProductsTable.TABLE,
-                            product.copy(
-                                id = existing.id,
-                                isActive = existing.isActive,
-                                vendorId = preservedVendorId,
-                                moderationStatus = existing.moderationStatus,
-                                moderationNote = existing.moderationNote
-                            ).toContentValues(includeCreatedAt = false),
-                            "${ProductsTable.COL_ID} = ?",
-                            arrayOf(existing.id.toString())
-                        )
-                        if (updatedRows > 0) {
-                            changedCount++
-                        }
+                if (hasChanges) {
+                    val updatedRows = db.update(
+                        ProductsTable.TABLE,
+                        product.copy(
+                            id = existing.id,
+                            stockQuantity = existing.stockQuantity,
+                            description = mergedDescription,
+                            isActive = existing.isActive,
+                            vendorId = preservedVendorId,
+                            moderationStatus = existing.moderationStatus,
+                            moderationNote = existing.moderationNote
+                        ).toContentValues(includeCreatedAt = false),
+                        "${ProductsTable.COL_ID} = ?",
+                        arrayOf(existing.id.toString())
+                    )
+                    if (updatedRows > 0) {
+                        changedCount++
                     }
                 }
             }
@@ -184,28 +240,29 @@ class ProductDao(
         ) > 0
     }
 
-    private fun findExistingProductInTransaction(
+    /** Trả về (sản phẩm, đã bị khóa sync hay chưa) của hàng có đúng [nameResKey], hoặc null. */
+    private fun findSyncedProductInTransaction(
         db: SQLiteDatabase,
-        nameResKey: String,
-        name: String
-    ): Products? {
-        if (nameResKey.isNotBlank()) {
-            db.rawQuery(
-                "SELECT * FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME_RES_KEY} = ? LIMIT 1",
-                arrayOf(nameResKey)
-            ).use { cursor ->
-                if (cursor.moveToFirst()) return cursor.toProduct(appContext)
-            }
+        nameResKey: String
+    ): Pair<Products, Boolean>? {
+        db.rawQuery(
+            "SELECT * FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME_RES_KEY} = ? LIMIT 1",
+            arrayOf(nameResKey)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val product = cursor.toProduct(appContext)
+            val locked = cursor.getIntOrDefault(COL_SYNC_LOCKED) != 0
+            return product to locked
         }
-        if (name.isNotBlank()) {
-            db.rawQuery(
-                "SELECT * FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME} = ? COLLATE NOCASE LIMIT 1",
-                arrayOf(name)
-            ).use { cursor ->
-                if (cursor.moveToFirst()) return cursor.toProduct(appContext)
-            }
+    }
+
+    private fun existsByNameInTransaction(db: SQLiteDatabase, name: String): Boolean {
+        db.rawQuery(
+            "SELECT 1 FROM ${ProductsTable.TABLE} WHERE ${ProductsTable.COL_NAME} = ? COLLATE NOCASE LIMIT 1",
+            arrayOf(name)
+        ).use { cursor ->
+            return cursor.moveToFirst()
         }
-        return null
     }
 
     fun assignCollectionsForSyncedProducts(
@@ -450,9 +507,16 @@ class ProductDao(
         }
     }
 
+    /**
+     * Cập nhật sản phẩm do người dùng (Admin/Vendor) chỉnh sửa. Đồng thời khóa sản phẩm khỏi
+     * đồng bộ API (syncLocked = 1) để lần sync sau không ghi đè giá, mô tả, "variants:"...
+     */
     fun updateProduct(product: Products): Int {
         if (product.Price < 0 || product.stockQuantity < 0) return -1
-        val values = product.toContentValues(includeCreatedAt = false)
+        ensureSyncLockColumn()
+        val values = product.toContentValues(includeCreatedAt = false).apply {
+            put(COL_SYNC_LOCKED, 1)
+        }
         return dbHelper.writableDatabase.update(
             ProductsTable.TABLE,
             values,
@@ -546,6 +610,9 @@ class ProductDao(
     }
 
     companion object {
+        /** Cột phụ do ProductDao tự thêm (xem [ensureSyncLockColumn]). 1 = đã sửa thủ công, sync bỏ qua. */
+        private const val COL_SYNC_LOCKED = "syncLocked"
+
         internal fun Cursor.toProduct(appContext: Context, idColumn: String = ProductsTable.COL_ID): Products {
             val storedNameRes = getIntOrDefault(ProductsTable.COL_NAME_RESOURCE)
             val storedImageRes = getIntOrDefault(ProductsTable.COL_IMAGE_RESOURCE)

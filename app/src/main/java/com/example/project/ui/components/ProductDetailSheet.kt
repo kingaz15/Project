@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,7 +28,9 @@ import com.example.project.ui.home.displayRating
 import com.example.project.ui.home.displaySoldCount
 import com.example.project.ui.home.formatSoldCount
 import com.example.project.ui.utils.ProductThumbnail
+import com.example.project.ui.utils.buildVariantLabel
 import com.example.project.ui.utils.displayName
+import com.example.project.ui.utils.effectiveUnitPrice
 import com.example.project.ui.utils.formatVnd
 import com.example.project.ui.utils.shortDescription
 import com.example.project.ui.utils.variantGroups
@@ -37,6 +40,7 @@ private val StarYellow = Color(0xFFFFC107)
 
 /**
  * Bottom sheet chi tiết sản phẩm + chọn phân loại + số lượng.
+ * Giá hiển thị cập nhật ngay theo phân loại và số lượng (cùng công thức với giỏ hàng và đặt hàng).
  * onAddToCart / onBuyNow nhận (quantity, variantLabel). variantLabel rỗng nếu sản phẩm không có phân loại.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -51,7 +55,9 @@ fun ProductDetailSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val resolvedName = product.displayName()
-    val groups = remember(product.id, resolvedName) { product.variantGroups(resolvedName) }
+    val groups = remember(product.id, resolvedName, product.description) {
+        product.variantGroups(resolvedName)
+    }
 
     var selections by remember(product.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var quantity by remember(product.id) { mutableIntStateOf(1) }
@@ -60,6 +66,14 @@ fun ProductDetailSheet(
     val inStock = product.stockQuantity > 0
     val description = product.shortDescription()
 
+    // Giá theo lựa chọn hiện tại (nhóm chưa chọn thì chưa ảnh hưởng giá)
+    val currentLabel = buildVariantLabel(groups, selections)
+    val unitPrice = product.effectiveUnitPrice(currentLabel, resolvedName)
+    val totalPrice = unitPrice.toLong() * quantity
+    val originalPrice = product.copy(Price = unitPrice).displayOriginalPrice()
+    val priceDependsOnVariant = groups.any { it.hasPriceEffect }
+    val selectionIncomplete = groups.any { !selections.containsKey(it.name) }
+
     fun validatedLabel(): String? {
         val missing = groups.filter { !selections.containsKey(it.name) }
         if (missing.isNotEmpty()) {
@@ -67,7 +81,7 @@ fun ProductDetailSheet(
             return null
         }
         error = null
-        return groups.joinToString(", ") { "${it.name}: ${selections[it.name]}" }
+        return buildVariantLabel(groups, selections)
     }
 
     ModalBottomSheet(
@@ -98,7 +112,7 @@ fun ProductDetailSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = formatVnd(product.Price),
+                                text = formatVnd(unitPrice),
                                 color = EcomOrange,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -112,7 +126,7 @@ fun ProductDetailSheet(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = formatVnd(product.displayOriginalPrice()),
+                                text = formatVnd(originalPrice),
                                 color = Color.Gray,
                                 fontSize = 12.sp,
                                 textDecoration = TextDecoration.LineThrough
@@ -121,6 +135,13 @@ fun ProductDetailSheet(
                             DiscountTag(
                                 percent = product.displayDiscountPercent(),
                                 shape = RoundedCornerShape(4.dp)
+                            )
+                        }
+                        if (priceDependsOnVariant && selectionIncomplete) {
+                            Text(
+                                text = "Price depends on the selected option",
+                                fontSize = 11.sp,
+                                color = Color.Gray
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -188,18 +209,41 @@ fun ProductDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         group.options.forEach { option ->
-                            val selected = selections[group.name] == option
+                            val selected = selections[group.name] == option.label
+
+                            // Nhóm có ảnh hưởng giá: hiện giá sản phẩm nếu chọn lựa chọn này
+                            val optionPrice = if (group.hasPriceEffect) {
+                                val hypothetical = buildVariantLabel(
+                                    groups,
+                                    selections + (group.name to option.label)
+                                )
+                                product.effectiveUnitPrice(hypothetical, resolvedName)
+                            } else {
+                                null
+                            }
+
                             FilterChip(
                                 selected = selected,
                                 onClick = {
                                     selections = if (selected) {
                                         selections - group.name
                                     } else {
-                                        selections + (group.name to option)
+                                        selections + (group.name to option.label)
                                     }
                                     error = null
                                 },
-                                label = { Text(option, fontSize = 13.sp) },
+                                label = {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(option.label, fontSize = 13.sp)
+                                        if (optionPrice != null) {
+                                            Text(
+                                                text = formatVnd(optionPrice),
+                                                fontSize = 10.sp,
+                                                color = if (selected) EcomOrange else Color.Gray
+                                            )
+                                        }
+                                    }
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = EcomOrange.copy(alpha = 0.12f),
                                     selectedLabelColor = EcomOrange
@@ -235,7 +279,7 @@ fun ProductDetailSheet(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.widthIn(min = 28.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = TextAlign.Center
                             )
                             IconButton(
                                 onClick = { if (quantity < product.stockQuantity) quantity++ },
@@ -257,34 +301,52 @@ fun ProductDetailSheet(
 
             HorizontalDivider()
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                OutlinedButton(
-                    onClick = { validatedLabel()?.let { onAddToCart(quantity, it) } },
-                    enabled = inStock,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (inStock) EcomOrange else Color(0xFFE0E0E0)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EcomOrange),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                ) {
-                    Text("Add to cart", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (quantity > 1) "Total ($quantity items)" else "Total",
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatVnd(totalPrice),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EcomOrange
+                    )
                 }
-                Button(
-                    onClick = { validatedLabel()?.let { onBuyNow(quantity, it) } },
-                    enabled = inStock,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = EcomOrange),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                ) {
-                    Text("Buy now", fontWeight = FontWeight.Bold, maxLines = 1)
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = { validatedLabel()?.let { onAddToCart(quantity, it) } },
+                        enabled = inStock,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, if (inStock) EcomOrange else Color(0xFFE0E0E0)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EcomOrange),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Text("Add to cart", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    Button(
+                        onClick = { validatedLabel()?.let { onBuyNow(quantity, it) } },
+                        enabled = inStock,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EcomOrange),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Text("Buy now", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
             }
         }

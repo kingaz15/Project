@@ -26,18 +26,23 @@ import com.example.project.model.ProductModerationStatus
 import com.example.project.model.SettlementStatus
 import com.example.project.model.Voucher
 import com.example.project.model.VoucherScope
+import com.example.project.ui.utils.computeVariantUnitPrice
 import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
  * DAO managing multi-vendor cart checkout with product variants, direct purchases, voucher allocation,
  * locked platform commission calculations, escrow settlement transitions, and stock rollback.
+ *
+ * Đơn giá của từng dòng = giá gốc sản phẩm điều chỉnh theo phân loại ([computeVariantUnitPrice]),
+ * cùng công thức với giỏ hàng và ProductDetailSheet; được snapshot vào OrderItems.unitPriceSnapshot.
  */
 class OrderDao(private val dbHelper: SQLiteOpenHelper) {
 
     /**
      * Represents one line item to be converted into an [OrderItem].
      * [cartItemId] is 0 for direct purchases that bypass the cart.
+     * [unitPrice] đã gồm phụ phí/hệ số của [variantLabel].
      */
     private data class PendingLineItem(
         val cartItemId: Int,
@@ -85,7 +90,9 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                            p.${ProductsTable.COL_MODERATION_STATUS},
                            c.${CartItemsTable.COL_QUANTITY},
                            c.${CartItemsTable.COL_ID},
-                           c.${CartItemsTable.COL_VARIANT_LABEL}
+                           c.${CartItemsTable.COL_VARIANT_LABEL},
+                           p.${ProductsTable.COL_DESCRIPTION},
+                           p.${ProductsTable.COL_CATEGORY_ID}
                     FROM ${CartItemsTable.TABLE} c
                     INNER JOIN ${ProductsTable.TABLE} p
                         ON p.${ProductsTable.COL_ID} = c.${CartItemsTable.COL_PRODUCT_ID}
@@ -103,18 +110,28 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                         } else {
                             0
                         }
+                        val rawName = cursor.getString(2) ?: ""
+                        val variantLabel = cursor.getString(10) ?: ""
+                        val description = cursor.getString(11) ?: ""
+                        val categoryId = if (cursor.isNull(12)) null else cursor.getInt(12)
+                        val unitPrice = computeVariantUnitPrice(
+                            basePrice = cursor.getInt(4),
+                            name = rawName,
+                            description = description,
+                            categoryId = categoryId,
+                            variantLabel = variantLabel
+                        )
                         pendingItems.add(
                             PendingLineItem(
                                 cartItemId = cursor.getInt(9),
                                 productId = cursor.getInt(0),
                                 vendorId = if (cursor.isNull(1)) null else cursor.getInt(1),
-                                productName = (cursor.getString(2) ?: "")
-                                    .ifBlank { "Product #${cursor.getInt(0)}" },
+                                productName = rawName.ifBlank { "Product #${cursor.getInt(0)}" },
                                 imageKey = cursor.getString(3) ?: "",
-                                unitPrice = cursor.getInt(4),
+                                unitPrice = unitPrice,
                                 availableStock = available,
                                 quantity = cursor.getInt(8),
-                                variantLabel = cursor.getString(10) ?: ""
+                                variantLabel = variantLabel
                             )
                         )
                     }
@@ -171,7 +188,9 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                            ${ProductsTable.COL_PRICE},
                            ${ProductsTable.COL_STOCK_QUANTITY},
                            ${ProductsTable.COL_IS_ACTIVE},
-                           ${ProductsTable.COL_MODERATION_STATUS}
+                           ${ProductsTable.COL_MODERATION_STATUS},
+                           ${ProductsTable.COL_DESCRIPTION},
+                           ${ProductsTable.COL_CATEGORY_ID}
                     FROM ${ProductsTable.TABLE}
                     WHERE ${ProductsTable.COL_ID} = ?
                     """.trimIndent(),
@@ -185,17 +204,26 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                     } else {
                         0
                     }
+                    val rawName = cursor.getString(2) ?: ""
+                    val label = variantLabel.trim()
+                    val description = cursor.getString(8) ?: ""
+                    val categoryId = if (cursor.isNull(9)) null else cursor.getInt(9)
                     PendingLineItem(
                         cartItemId = 0,
                         productId = cursor.getInt(0),
                         vendorId = if (cursor.isNull(1)) null else cursor.getInt(1),
-                        productName = (cursor.getString(2) ?: "")
-                            .ifBlank { "Product #${cursor.getInt(0)}" },
+                        productName = rawName.ifBlank { "Product #${cursor.getInt(0)}" },
                         imageKey = cursor.getString(3) ?: "",
-                        unitPrice = cursor.getInt(4),
+                        unitPrice = computeVariantUnitPrice(
+                            basePrice = cursor.getInt(4),
+                            name = rawName,
+                            description = description,
+                            categoryId = categoryId,
+                            variantLabel = label
+                        ),
                         availableStock = available,
                         quantity = quantity,
-                        variantLabel = variantLabel.trim()
+                        variantLabel = label
                     )
                 } ?: return@inTransaction OrderPlacementResult.EmptyCart
 
