@@ -22,8 +22,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * Lỗi phát sinh khi đặt hàng, hiển thị TRONG dialog Confirm Order (snackbar bị dialog che).
+ * [isVoucher] = true khi lỗi do mã voucher, để dialog tô đỏ ô nhập voucher.
+ */
+data class CheckoutError(
+    val message: String,
+    val isVoucher: Boolean = false
+)
+
+/**
  * ViewModel driving the buyer shopping cart, eligible platform/shop voucher discovery,
  * live discount preview, and multi-vendor split checkout.
+ * Mọi con số tiền đều dùng [CartItemWithProduct.unitPrice] (đã gồm giá theo phân loại).
  */
 class CartViewModel(
     application: Application
@@ -56,6 +66,9 @@ class CartViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _checkoutError = MutableStateFlow<CheckoutError?>(null)
+    val checkoutError: StateFlow<CheckoutError?> = _checkoutError.asStateFlow()
+
     private val _lastOrderResult = MutableStateFlow<OrderPlacementResult?>(null)
     val lastOrderResult: StateFlow<OrderPlacementResult?> = _lastOrderResult.asStateFlow()
 
@@ -68,6 +81,7 @@ class CartViewModel(
         }
         currentAccountId = accountId
         _message.value = null
+        _checkoutError.value = null
         if (accountId == null || accountId <= 0) {
             _cartItems.value = emptyList()
             _totalQuantity.value = 0
@@ -105,6 +119,7 @@ class CartViewModel(
 
     /**
      * Thêm vào giỏ kèm phân loại. Cùng sản phẩm nhưng khác [variantLabel] sẽ là các dòng riêng.
+     * Giá của phân loại được suy ra từ [variantLabel] (xem ProductVariants.computeVariantUnitPrice).
      */
     fun addToCart(
         product: Products,
@@ -186,6 +201,8 @@ class CartViewModel(
                 } else {
                     _message.value = "Exceeds stock quantity or product is unavailable"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Error: ${e.message}"
             } finally {
@@ -273,23 +290,25 @@ class CartViewModel(
     /**
      * Calculates the real-time discount preview for the currently selected cart items
      * based on whether [voucher] is platform-wide or scoped to a specific vendor.
+     * Dùng đơn giá đã gồm phân loại để khớp với OrderDao.
      */
     fun previewVoucherDiscount(voucher: Voucher?): Long {
         if (voucher == null) return 0L
         val selectedItems = _cartItems.value.filter { it.cartItem.isSelected }
         if (selectedItems.isEmpty()) return 0L
         val eligibleSubtotal = when (voucher.scope) {
-            VoucherScope.PLATFORM -> selectedItems.sumOf { it.product.Price * it.cartItem.quantity }
+            VoucherScope.PLATFORM -> selectedItems.sumOf { it.lineTotal }
             else -> selectedItems
                 .filter { it.product.vendorId == voucher.vendorId }
-                .sumOf { it.product.Price * it.cartItem.quantity }
+                .sumOf { it.lineTotal }
         }
         return voucher.calculateDiscount(eligibleSubtotal).toLong()
     }
 
     /**
      * Submits checkout for selected cart items with an optional [voucherCode],
-     * splitting items into separate vendor orders and surfacing stock/voucher errors clearly.
+     * splitting items into separate vendor orders. Lỗi đặt hàng (voucher, tồn kho, thông tin giao hàng...)
+     * được đưa vào [checkoutError] để dialog hiển thị trực tiếp; thành công mới dùng [message].
      */
     fun placeOrderFromCart(
         shippingAddress: String,
@@ -308,6 +327,7 @@ class CartViewModel(
 
         viewModelScope.launch {
             _isLoading.value = true
+            _checkoutError.value = null
             try {
                 val request = CheckoutRequest(
                     accountId = accountId,
@@ -342,26 +362,30 @@ class CartViewModel(
                         onOrderSuccess?.invoke()
                     }
                     OrderPlacementResult.EmptyCart -> {
-                        _message.value = "Please select at least 1 item to place an order"
+                        _checkoutError.value =
+                            CheckoutError("Please select at least 1 item to place an order")
                     }
                     OrderPlacementResult.InvalidShippingInfo -> {
-                        _message.value = "Please fill in full name, phone number, and shipping address"
+                        _checkoutError.value =
+                            CheckoutError("Please fill in full name, phone number, and shipping address")
                     }
                     is OrderPlacementResult.InvalidVoucher -> {
-                        _message.value = "Voucher error: ${result.reason}"
+                        _checkoutError.value =
+                            CheckoutError("Voucher error: ${result.reason}", isVoucher = true)
                     }
                     is OrderPlacementResult.InsufficientStock -> {
-                        _message.value =
+                        _checkoutError.value = CheckoutError(
                             "\"${result.productName}\" only has ${result.availableStock} item(s) in stock (requested ${result.requestedQuantity})"
+                        )
                     }
                     is OrderPlacementResult.Error -> {
-                        _message.value = "Order failed: ${result.message}"
+                        _checkoutError.value = CheckoutError("Order failed: ${result.message}")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _message.value = "Order error: ${e.message}"
+                _checkoutError.value = CheckoutError("Order error: ${e.message}")
             } finally {
                 _isLoading.value = false
             }
@@ -370,6 +394,10 @@ class CartViewModel(
 
     fun clearMessage() {
         _message.value = null
+    }
+
+    fun clearCheckoutError() {
+        _checkoutError.value = null
     }
 
     fun clearOrderResult() {
@@ -391,7 +419,7 @@ class CartViewModel(
         _totalQuantity.value = totalQty
         _selectedTotalPrice.value = items
             .filter { it.cartItem.isSelected }
-            .sumOf { it.product.Price.toLong() * it.cartItem.quantity }
+            .sumOf { it.lineTotalLong }
         _allSelected.value = items.isNotEmpty() && items.all { it.cartItem.isSelected }
     }
 }

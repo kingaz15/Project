@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -72,12 +73,13 @@ import com.example.project.ui.utils.ProductThumbnail
 import com.example.project.ui.utils.displayName
 import com.example.project.ui.utils.formatVnd
 import com.example.project.viewModel.CartViewModel
+import com.example.project.viewModel.CheckoutError
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
  * Stateful shopping cart screen binding [CartViewModel] state (variant-aware items, totals,
- * eligible vouchers) into [CartScreenContent].
+ * eligible vouchers, checkout errors) into [CartScreenContent].
  */
 @Composable
 fun CartScreen(
@@ -95,6 +97,7 @@ fun CartScreen(
     val availableVouchers by cartViewModel.availableVouchers.collectAsState()
     val isLoading by cartViewModel.isLoading.collectAsState()
     val message by cartViewModel.message.collectAsState()
+    val checkoutError by cartViewModel.checkoutError.collectAsState()
 
     CartScreenContent(
         cartItems = cartItems,
@@ -104,11 +107,13 @@ fun CartScreen(
         availableVouchers = availableVouchers,
         isLoading = isLoading,
         message = message,
+        checkoutError = checkoutError,
         currentAccount = currentAccount,
         onBackButtonClick = onBackButtonClick,
         onLoginClick = onLoginClick,
         onOrderPlaced = onOrderPlaced,
         onClearMessage = cartViewModel::clearMessage,
+        onClearCheckoutError = cartViewModel::clearCheckoutError,
         onPreviewVoucherDiscount = cartViewModel::previewVoucherDiscount,
         onPlaceOrder = { shippingAddress, receiverName, receiverPhone, paymentMethod, note, voucherCode, onOrderSuccess ->
             cartViewModel.placeOrderFromCart(
@@ -140,11 +145,13 @@ private fun CartScreenContent(
     availableVouchers: List<Voucher>,
     isLoading: Boolean,
     message: String?,
+    checkoutError: CheckoutError?,
     currentAccount: Account?,
     onBackButtonClick: () -> Unit,
     onLoginClick: () -> Unit,
     onOrderPlaced: () -> Unit,
     onClearMessage: () -> Unit,
+    onClearCheckoutError: () -> Unit,
     onPreviewVoucherDiscount: (Voucher?) -> Long,
     onPlaceOrder: (
         shippingAddress: String,
@@ -181,7 +188,12 @@ private fun CartScreenContent(
             availableVouchers = availableVouchers,
             previewDiscount = onPreviewVoucherDiscount,
             isLoading = isLoading,
-            onDismiss = { showCheckoutDialog = false },
+            checkoutError = checkoutError,
+            onClearCheckoutError = onClearCheckoutError,
+            onDismiss = {
+                onClearCheckoutError()
+                showCheckoutDialog = false
+            },
             onConfirm = { receiverName, receiverPhone, shippingAddress, paymentMethod, note, voucherCode ->
                 onPlaceOrder(
                     shippingAddress,
@@ -238,7 +250,10 @@ private fun CartScreenContent(
                         }
 
                         Button(
-                            onClick = { showCheckoutDialog = true },
+                            onClick = {
+                                onClearCheckoutError()
+                                showCheckoutDialog = true
+                            },
                             enabled = selectedTotalPrice > 0L && !isLoading,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
                         ) {
@@ -376,6 +391,8 @@ private fun CartItemRow(
     onDecrement: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val quantity = item.cartItem.quantity
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -420,10 +437,22 @@ private fun CartItemRow(
             }
 
             Spacer(modifier = Modifier.height(4.dp))
+
+            // Thành tiền của dòng = đơn giá (đã gồm phân loại) x số lượng
             Text(
-                text = formatVnd(item.product.Price),
+                text = formatVnd(item.lineTotalLong),
                 color = Color(0xFFEE4D2D),
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+            Text(
+                text = if (quantity > 1) {
+                    "${formatVnd(item.unitPrice)} × $quantity"
+                } else {
+                    "${formatVnd(item.unitPrice)} / item"
+                },
+                fontSize = 12.sp,
+                color = Color.Gray
             )
             Text(
                 text = "In stock: ${item.product.stockQuantity}",
@@ -444,7 +473,7 @@ private fun CartItemRow(
                 }
 
                 Text(
-                    text = item.cartItem.quantity.toString(),
+                    text = quantity.toString(),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -477,6 +506,8 @@ private fun CartItemRow(
 /**
  * Checkout modal collecting receiver shipping details, payment method, and optional
  * platform/shop voucher code with live subtotal, discount, and final payable breakdown.
+ * Mọi lỗi đặt hàng hiển thị ngay trong dialog (vùng cố định phía trên nút xác nhận),
+ * vì Snackbar của Scaffold nằm dưới dialog nên người dùng không nhìn thấy.
  */
 @Composable
 private fun CheckoutDialog(
@@ -485,6 +516,8 @@ private fun CheckoutDialog(
     availableVouchers: List<Voucher>,
     previewDiscount: (Voucher?) -> Long,
     isLoading: Boolean,
+    checkoutError: CheckoutError?,
+    onClearCheckoutError: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (
         receiverName: String,
@@ -509,125 +542,132 @@ private fun CheckoutDialog(
     val discount = remember(matchedVoucher, totalAmount) { previewDiscount(matchedVoucher) }
     val finalTotal = (totalAmount - discount).coerceAtLeast(0L)
 
+    val visibleError: String? = checkoutError?.message ?: validationError
+
     AlertDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
         title = { Text("Confirm Order") },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Subtotal: ${formatVnd(totalAmount)}",
-                    fontSize = 13.sp,
-                    color = Color.Gray
-                )
-                if (discount > 0L) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        text = "Voucher Discount: -${formatVnd(discount)}",
+                        text = "Subtotal: ${formatVnd(totalAmount)}",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = StatusGreen
+                        color = Color.Gray
                     )
-                }
-                Text(
-                    text = "Total Payment: ${formatVnd(finalTotal)}",
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFEE4D2D)
-                )
+                    if (discount > 0L) {
+                        Text(
+                            text = "Voucher Discount: -${formatVnd(discount)}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = StatusGreen
+                        )
+                    }
+                    Text(
+                        text = "Total Payment: ${formatVnd(finalTotal)}",
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFEE4D2D)
+                    )
 
-                OutlinedTextField(
-                    value = voucherCode,
-                    onValueChange = { voucherCode = it.uppercase(Locale.ROOT).trim() },
-                    label = { Text("Voucher Code (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    OutlinedTextField(
+                        value = voucherCode,
+                        onValueChange = {
+                            voucherCode = it.uppercase(Locale.ROOT).trim()
+                            onClearCheckoutError()
+                        },
+                        label = { Text("Voucher Code (optional)") },
+                        singleLine = true,
+                        isError = checkoutError?.isVoucher == true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                if (availableVouchers.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(availableVouchers, key = { it.id }) { voucher ->
-                            val scopeLabel = if (voucher.scope == VoucherScope.PLATFORM) "All" else "Shop"
-                            val selected = voucherCode.equals(voucher.code, ignoreCase = true)
+                    if (availableVouchers.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(availableVouchers, key = { it.id }) { voucher ->
+                                val scopeLabel = if (voucher.scope == VoucherScope.PLATFORM) "All" else "Shop"
+                                val selected = voucherCode.equals(voucher.code, ignoreCase = true)
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        voucherCode = if (selected) "" else voucher.code
+                                        onClearCheckoutError()
+                                    },
+                                    label = {
+                                        Text("${voucher.code} ($scopeLabel)", fontSize = 11.sp)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = receiverName,
+                        onValueChange = {
+                            receiverName = it
+                            validationError = null
+                        },
+                        label = { Text("Recipient Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = receiverPhone,
+                        onValueChange = {
+                            receiverPhone = it
+                            validationError = null
+                        },
+                        label = { Text("Phone Number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = shippingAddress,
+                        onValueChange = {
+                            shippingAddress = it
+                            validationError = null
+                        },
+                        label = { Text("Shipping Address") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "Payment Method",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            PaymentMethod.COD to "COD",
+                            PaymentMethod.BANK_TRANSFER to "Bank Transfer",
+                            PaymentMethod.E_WALLET to "E-Wallet"
+                        ).forEach { (method, label) ->
                             FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    voucherCode = if (selected) "" else voucher.code
-                                },
-                                label = {
-                                    Text("${voucher.code} ($scopeLabel)", fontSize = 11.sp)
-                                }
+                                selected = paymentMethod == method,
+                                onClick = { paymentMethod = method },
+                                label = { Text(label, fontSize = 12.sp) }
                             )
                         }
                     }
-                }
 
-                OutlinedTextField(
-                    value = receiverName,
-                    onValueChange = {
-                        receiverName = it
-                        validationError = null
-                    },
-                    label = { Text("Recipient Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = receiverPhone,
-                    onValueChange = {
-                        receiverPhone = it
-                        validationError = null
-                    },
-                    label = { Text("Phone Number") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = shippingAddress,
-                    onValueChange = {
-                        shippingAddress = it
-                        validationError = null
-                    },
-                    label = { Text("Shipping Address") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Payment Method",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        PaymentMethod.COD to "COD",
-                        PaymentMethod.BANK_TRANSFER to "Bank Transfer",
-                        PaymentMethod.E_WALLET to "E-Wallet"
-                    ).forEach { (method, label) ->
-                        FilterChip(
-                            selected = paymentMethod == method,
-                            onClick = { paymentMethod = method },
-                            label = { Text(label, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                validationError?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 13.sp
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Note (optional)") },
+                        modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                // Vùng lỗi cố định, luôn nhìn thấy ngay phía trên nút xác nhận
+                if (visibleError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    DialogErrorBox(text = visibleError)
                 }
             }
         },
@@ -657,6 +697,33 @@ private fun CheckoutDialog(
     )
 }
 
+@Composable
+private fun DialogErrorBox(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = text,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun CartScreenPreview() {
@@ -669,11 +736,13 @@ fun CartScreenPreview() {
         availableVouchers = emptyList(),
         isLoading = false,
         message = null,
+        checkoutError = null,
         currentAccount = null,
         onBackButtonClick = {},
         onLoginClick = {},
         onOrderPlaced = {},
         onClearMessage = {},
+        onClearCheckoutError = {},
         onPreviewVoucherDiscount = { 0L },
         onPlaceOrder = { _, _, _, _, _, _, _ -> },
         onSetAllSelected = {},

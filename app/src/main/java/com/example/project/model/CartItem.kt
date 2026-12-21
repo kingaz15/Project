@@ -1,5 +1,7 @@
 package com.example.project.model
 
+import com.example.project.ui.utils.effectiveUnitPrice
+
 data class CartItem(
     val id: Int = 0,
     val accountId: Int,
@@ -15,8 +17,16 @@ data class CartItemWithProduct(
     val cartItem: CartItem,
     val product: Products
 ) {
+    /** Đơn giá đã gồm phụ phí/hệ số của phân loại (cùng công thức với OrderDao). */
+    val unitPrice: Int
+        get() = product.effectiveUnitPrice(cartItem.variantLabel)
+
+    /** Giữ kiểu Int cho code cũ. Dùng [lineTotalLong] khi cộng dồn nhiều dòng. */
     val lineTotal: Int
-        get() = product.Price * cartItem.quantity
+        get() = unitPrice * cartItem.quantity
+
+    val lineTotalLong: Long
+        get() = unitPrice.toLong() * cartItem.quantity
 
     val variantLabel: String
         get() = cartItem.variantLabel
