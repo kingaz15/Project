@@ -39,14 +39,18 @@ private val StarYellow = Color(0xFFFFC107)
 private val HeartRed = Color(0xFFE53935)
 private val HeartGray = Color(0xFF9E9E9E)
 
-/** Thẻ sản phẩm gọn: ảnh, tim, tên, giá, đánh giá, đã bán. Bấm vào thẻ để mở bottom sheet chi tiết. */
+/**
+ * Thẻ sản phẩm gọn: ảnh, tim, tên, giá, đánh giá, đã bán. Bấm vào thẻ để mở bottom sheet chi tiết.
+ * [showLazMallBadge] = false để ẩn nhãn đỏ "LazMall" (ví dụ khi đang xem tab Taobao).
+ */
 @Composable
 fun ProductCard(
     product: Products,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLazMallBadge: Boolean = true
 ) {
     val inStock = product.stockQuantity > 0
 
@@ -84,7 +88,7 @@ fun ProductCard(
                     }
                 }
 
-                if (product.isLazMall) {
+                if (product.isLazMall && showLazMallBadge) {
                     Surface(
                         color = Color(0xFFD0011B),
                         shape = RoundedCornerShape(bottomEnd = 6.dp),

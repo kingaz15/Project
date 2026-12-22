@@ -1,87 +1,119 @@
 package com.example.project.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import com.example.project.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.unit.sp
+import com.example.project.R
 import com.example.project.model.Categories
-import com.example.project.viewModel.ProjectViewModel
 
+private const val CATEGORY_COLUMNS = 3
 
+/**
+ * Lưới danh mục 3 cột đều nhau. [labelOverrides] cho phép đổi nhãn theo id
+ * (ví dụ id 7 -> "Today's Picks") mà không phải sửa string resource.
+ */
 @Composable
 fun CategorySection(
     categories: List<Categories>,
-    onCategoryClick: (Categories) -> Unit
+    onCategoryClick: (Categories) -> Unit,
+    modifier: Modifier = Modifier,
+    labelOverrides: Map<Int, String> = emptyMap()
 ) {
-    val viewModel: ProjectViewModel = viewModel()
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(5),
-        modifier = Modifier
-            .padding(16.dp)
-            .height(180.dp),
-        userScrollEnabled = false
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        items(categories) { category ->
-            CategoryItem(
-                category,
-                onClickButton = {
-                    onCategoryClick(category)
+        categories.chunked(CATEGORY_COLUMNS).forEach { rowItems ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+            ) {
+                rowItems.forEach { category ->
+                    CategoryItem(
+                        categories = category,
+                        label = labelOverrides[category.id],
+                        onClickButton = { onCategoryClick(category) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-            )
+                // Hàng cuối thiếu ô thì chèn ô trống để các cột vẫn đều nhau
+                repeat(CATEGORY_COLUMNS - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
-
 
 @Composable
 fun CategoryItem(
     categories: Categories,
     onClickButton: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null
 ) {
+    val text = label ?: stringResource(categories.categoriesNameResource)
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.clickable {
-            onClickButton()
-        }
+        modifier = modifier
+            .clickable { onClickButton() }
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        Icon(
-            imageVector = categories.icon,
-            contentDescription = stringResource(
-                categories.categoriesNameResource
-            ),
-            modifier = Modifier.size(36.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(EcomOrange.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = categories.icon,
+                contentDescription = text,
+                tint = EcomOrange,
+                modifier = Modifier.size(26.dp)
+            )
+        }
 
-        Spacer(
-            modifier = Modifier.height(4.dp)
-        )
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = stringResource(
-                categories.categoriesNameResource
-            ),
-            textAlign = TextAlign.Center
+            text = text,
+            textAlign = TextAlign.Center,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF333333),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -105,7 +137,7 @@ fun CategoryItemPreview() {
     CategoryItem(
         categories = Categories(
             id = 1,
-            categoriesNameResource = R.string.category_durian_hunt,
+            categoriesNameResource = R.string.category_lazmall,
             icon = Icons.Default.Storefront
         ),
         onClickButton = {}

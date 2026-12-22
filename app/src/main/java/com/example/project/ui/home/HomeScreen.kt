@@ -1,25 +1,34 @@
 package com.example.project.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,16 +37,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.project.R
 import com.example.project.data.LocalDataAppProvider
+import com.example.project.data.voucher.VoucherRepository
 import com.example.project.model.Categories
+import com.example.project.model.DiscountType
 import com.example.project.model.Products
+import com.example.project.model.Voucher
+import com.example.project.model.VoucherScope
 import com.example.project.ui.components.CategorySection
 import com.example.project.ui.components.DiscountTag
 import com.example.project.ui.components.EcomOrange
@@ -48,13 +69,22 @@ import com.example.project.ui.components.ProductDetailSheet
 import com.example.project.ui.components.ProjectTopAppBar
 import com.example.project.ui.utils.ProductThumbnail
 import com.example.project.ui.utils.formatVnd
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 private val ScreenBackground = Color(0xFFF5F5F5)
+
+/** Id danh mục "Voucher" trong LocalDataAppProvider: HomeScreen tự mở sheet, không điều hướng. */
+private const val VOUCHER_CATEGORY_ID = 9
+
+/** Nhãn hiển thị thay cho string resource (Daily -> Today's Picks để khác với Everyday). */
+private val CategoryLabelOverrides = mapOf(7 to "Today's Picks")
 
 /**
  * Main storefront screen displaying promotional banners, categories, flash sales, and
@@ -87,12 +117,40 @@ fun HomeScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     var selectedProduct by remember { mutableStateOf<Products?>(null) }
+
+    val gridState = rememberLazyGridState()
+    val showBackToTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex > 2 }
+    }
+
+    var showVoucherSheet by remember { mutableStateOf(false) }
+    var vouchers by remember { mutableStateOf<List<Voucher>>(emptyList()) }
+    var vouchersLoading by remember { mutableStateOf(false) }
+    val vendorIds = remember(products) { products.mapNotNull { it.vendorId }.toSet() }
 
     LaunchedEffect(snackbarMessage) {
         if (!snackbarMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(snackbarMessage)
             onSnackbarShown()
+        }
+    }
+
+    // Tải voucher đang có mỗi lần mở sheet (platform + voucher của các shop đang hiển thị)
+    LaunchedEffect(showVoucherSheet) {
+        if (showVoucherSheet) {
+            vouchersLoading = true
+            vouchers = try {
+                withContext(Dispatchers.IO) {
+                    VoucherRepository(context).getAvailableVouchersForVendors(vendorIds)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            vouchersLoading = false
         }
     }
 
@@ -137,20 +195,44 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onSupportClick,
-                containerColor = EcomOrange,
-                contentColor = Color.White
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.SupportAgent,
-                    contentDescription = "Customer Support"
-                )
+                AnimatedVisibility(
+                    visible = showBackToTop,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut()
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            coroutineScope.launch { gridState.animateScrollToItem(0) }
+                        },
+                        containerColor = EcomOrange,
+                        contentColor = Color.White
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Back to top"
+                        )
+                    }
+                }
+                FloatingActionButton(
+                    onClick = onSupportClick,
+                    containerColor = EcomOrange,
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SupportAgent,
+                        contentDescription = "Customer Support"
+                    )
+                }
             }
         }
     ) { innerPadding ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
+            state = gridState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -176,7 +258,14 @@ fun HomeScreen(
                             )
                             CategorySection(
                                 categories = LocalDataAppProvider.getCategoriesData(),
-                                onCategoryClick = onCategoryClick
+                                labelOverrides = CategoryLabelOverrides,
+                                onCategoryClick = { category ->
+                                    if (category.id == VOUCHER_CATEGORY_ID) {
+                                        showVoucherSheet = true
+                                    } else {
+                                        onCategoryClick(category)
+                                    }
+                                }
                             )
                         }
                     }
@@ -233,6 +322,14 @@ fun HomeScreen(
         }
     }
 
+    if (showVoucherSheet) {
+        VoucherSheet(
+            vouchers = vouchers,
+            isLoading = vouchersLoading,
+            onDismiss = { showVoucherSheet = false }
+        )
+    }
+
     selectedProduct?.let { product ->
         ProductDetailSheet(
             product = product,
@@ -248,6 +345,151 @@ fun HomeScreen(
                 selectedProduct = null
             }
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Voucher sheet
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoucherSheet(
+    vouchers: List<Voucher>,
+    isLoading: Boolean,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+        ) {
+            Text(
+                text = "Vouchers",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF222222)
+            )
+            Text(
+                text = "Enter the code at checkout",
+                fontSize = 12.sp,
+                color = Color.Gray
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = EcomOrange)
+                    }
+                }
+
+                vouchers.isEmpty() -> {
+                    Text(
+                        text = "No vouchers available right now",
+                        color = Color.Gray,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(vouchers, key = { it.id }) { voucher ->
+                            VoucherCard(voucher)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun VoucherCard(voucher: Voucher) {
+    val discountText = if (voucher.discountType == DiscountType.PERCENT) {
+        "${voucher.discountValue}%"
+    } else {
+        formatVnd(voucher.discountValue)
+    }
+    val scopeLabel = if (voucher.scope == VoucherScope.PLATFORM) "All shops" else "Shop voucher"
+
+    Surface(
+        color = Color(0xFFFFF4F0),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .width(92.dp)
+                    .heightIn(min = 76.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(EcomOrange, EcomOrangeLight)),
+                        RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Default.ConfirmationNumber,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = discountText,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Text(text = "OFF", color = Color.White, fontSize = 10.sp)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = voucher.code,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = EcomOrange
+                )
+                Text(
+                    text = voucher.title,
+                    fontSize = 13.sp,
+                    color = Color(0xFF333333),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$scopeLabel · Min. ${formatVnd(voucher.minOrderAmount)}",
+                    fontSize = 11.sp,
+                    color = Color.Gray
+                )
+            }
+        }
     }
 }
 
@@ -509,25 +751,57 @@ private fun FlashSaleItem(
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(4.dp))
+        SoldProgressPill(
+            fraction = fraction,
+            label = "SOLD ${formatSoldCount(sold)}"
+        )
+    }
+}
+
+/**
+ * Thanh "SOLD ..." có chữ nằm chính giữa cả hai chiều.
+ * Chữ nằm ở lớp riêng phủ lên thanh tiến độ, bỏ font padding và cắt lineHeight
+ * đối xứng nên không bị xệ xuống dưới.
+ */
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun SoldProgressPill(fraction: Float, label: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(16.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFFFFD6CC))
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(16.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFFFFD6CC))
+                .fillMaxHeight()
+                .fillMaxWidth(fraction)
+                .background(Brush.horizontalGradient(listOf(EcomOrange, EcomOrangeLight)))
+        )
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction)
-                    .background(Brush.horizontalGradient(listOf(EcomOrange, EcomOrangeLight)))
-            )
             Text(
-                text = "SOLD ${formatSoldCount(sold)}",
+                text = label,
                 color = Color.White,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.Center)
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                style = TextStyle(
+                    fontSize = 9.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                )
             )
         }
     }
@@ -611,7 +885,24 @@ fun HomeScreenPreview() {
     HomeScreen(
         onCategoryClick = {},
         navController = navController,
-        products = LocalDataAppProvider.getProductData().take(6),
+        products = listOf(
+            Products(
+                id = 1,
+                nameResource = R.string.product_samsung_galaxy_a56,
+                imageResource = R.drawable.dien_thoai,
+                Price = 9490000,
+                stockQuantity = 20,
+                description = "Samsung Galaxy A56 smartphone"
+            ),
+            Products(
+                id = 2,
+                nameResource = R.string.product_sony_wh_ch520,
+                imageResource = R.drawable.tai_nghe,
+                Price = 1190000,
+                stockQuantity = 35,
+                description = "Sony WH-CH520 wireless headphones"
+            )
+        ),
         cartCount = 2
     )
 }
