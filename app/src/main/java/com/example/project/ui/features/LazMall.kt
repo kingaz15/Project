@@ -1,5 +1,10 @@
 package com.example.project.ui.features
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,13 +12,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,9 +52,8 @@ private val ScreenBackground = Color(0xFFF5F5F5)
 val LazMallCollectionTabs: List<Pair<String, String>> = listOf(
     CollectionCode.LAZMALL to "LazMall",
     CollectionCode.EVERYDAY to "Everyday",
-    CollectionCode.GROCERY to "Grocery",
+    CollectionCode.DAILY to "Today's Picks",
     CollectionCode.FREE_SHIPPING to "Free Shipping",
-    CollectionCode.DAILY to "Daily",
     CollectionCode.TAOBAO to "Taobao"
 )
 
@@ -73,6 +80,19 @@ fun LazMallScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var selectedProduct by remember { mutableStateOf<Products?>(null) }
+
+    val gridState = rememberLazyGridState()
+    val showBackToTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex > 2 }
+    }
+
+    // Đổi tab thì về đầu danh sách
+    LaunchedEffect(selectedCollectionCode) {
+        gridState.scrollToItem(0)
+    }
+
+    // Nhãn đỏ LazMall chỉ hiện khi đang xem tab LazMall
+    val showLazMallBadge = selectedCollectionCode.equals(CollectionCode.LAZMALL, ignoreCase = true)
 
     LaunchedEffect(snackbarMessage) {
         if (!snackbarMessage.isNullOrBlank()) {
@@ -104,6 +124,26 @@ fun LazMallScreen(
                     }
                 }
             )
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = showBackToTop,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut()
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        coroutineScope.launch { gridState.animateScrollToItem(0) }
+                    },
+                    containerColor = EcomOrange,
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Back to top"
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -162,7 +202,9 @@ fun LazMallScreen(
                             contentPadding = PaddingValues(0.dp),
                             wishlistIds = wishlistIds,
                             onToggleWishlist = onToggleWishlist,
-                            onProductClick = { selectedProduct = it }
+                            onProductClick = { selectedProduct = it },
+                            gridState = gridState,
+                            showLazMallBadge = showLazMallBadge
                         )
                     }
                 }
@@ -261,10 +303,13 @@ fun LazMallListProduct(
     contentPadding: PaddingValues,
     wishlistIds: Set<Int> = emptySet(),
     onToggleWishlist: (Products) -> Unit = {},
-    onProductClick: (Products) -> Unit = {}
+    onProductClick: (Products) -> Unit = {},
+    gridState: LazyGridState = rememberLazyGridState(),
+    showLazMallBadge: Boolean = true
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
+        state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 8.dp,
@@ -298,7 +343,8 @@ fun LazMallListProduct(
                 products = product,
                 isFavorite = product.id in wishlistIds,
                 onToggleFavorite = { onToggleWishlist(product) },
-                onClick = { onProductClick(product) }
+                onClick = { onProductClick(product) },
+                showLazMallBadge = showLazMallBadge
             )
         }
     }
@@ -310,14 +356,16 @@ fun LazMallProduct(
     modifier: Modifier = Modifier,
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    showLazMallBadge: Boolean = true
 ) {
     ProductCard(
         product = products,
         isFavorite = isFavorite,
         onToggleFavorite = onToggleFavorite,
         onClick = onClick,
-        modifier = modifier
+        modifier = modifier,
+        showLazMallBadge = showLazMallBadge
     )
 }
 

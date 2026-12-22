@@ -1,8 +1,6 @@
-//DatabaseSeeder
 package com.example.project.data.database
 
 import android.content.Context
-import com.example.project.R
 import com.example.project.model.AccountRole
 import com.example.project.model.Category
 import com.example.project.model.CollectionCode
@@ -12,8 +10,6 @@ import com.example.project.model.OrderItem
 import com.example.project.model.OrderStatus
 import com.example.project.model.PaymentMethod
 import com.example.project.model.ProductCollection
-import com.example.project.model.ProductModerationStatus
-import com.example.project.model.Products
 import com.example.project.model.SettlementStatus
 import com.example.project.model.VendorApprovalStatus
 import com.example.project.model.Voucher
@@ -21,8 +17,9 @@ import com.example.project.model.VoucherScope
 
 /**
  * Idempotent database seeder invoked at app startup to populate demo accounts
- * (admin, buyer, approved vendors, pending vendor), categories, collections, catalog items,
- * platform/shop vouchers, sample orders, and an initial support chat thread.
+ * (admin, buyer, approved vendors, pending vendor), categories, collections,
+ * platform/shop vouchers, and (once products exist) sample orders and a support chat thread.
+ * Sản phẩm KHÔNG còn được seed cứng: catalog đến từ DummyJSON sync và sản phẩm Admin/Vendor tự thêm.
  */
 object DatabaseSeeder {
 
@@ -38,15 +35,8 @@ object DatabaseSeeder {
             val dbHelper = DatabaseHelper.getInstance(appContext)
 
             val seededAccounts = seedAccountsAndVendors(dbHelper)
-            val categoryIdsByKey = seedCategories(dbHelper)
+            seedCategories(dbHelper)
             seedCollections(dbHelper)
-            seedProductsAndCollections(
-                context = appContext,
-                dbHelper = dbHelper,
-                categoryIdsByKey = categoryIdsByKey,
-                primaryVendorId = seededAccounts.primaryVendorId,
-                secondaryVendorId = seededAccounts.secondaryVendorId
-            )
             seedVouchers(dbHelper, seededAccounts.primaryVendorId, seededAccounts.secondaryVendorId)
             seedSampleOrdersAndSupport(
                 dbHelper = dbHelper,
@@ -233,221 +223,6 @@ object DatabaseSeeder {
         )
     }
 
-    private fun seedProductsAndCollections(
-        context: Context,
-        dbHelper: DatabaseHelper,
-        categoryIdsByKey: Map<String, Int>,
-        primaryVendorId: Int?,
-        secondaryVendorId: Int?
-    ) {
-        val productDao = dbHelper.productDao
-        val collectionDao = dbHelper.collectionDao
-
-        val electronicsId = categoryIdsByKey["cat_electronics"]
-        val appliancesId = categoryIdsByKey["cat_home_appliances"]
-        val beautyId = categoryIdsByKey["cat_beauty"]
-        val fashionId = categoryIdsByKey["cat_fashion"]
-        val groceryId = categoryIdsByKey["cat_grocery"]
-
-        val beautyFashionVendor = secondaryVendorId ?: primaryVendorId
-
-        if (productDao.getProductCount(activeOnly = false) == 0) {
-            val initialProducts = listOf(
-                Products(
-                    nameResource = R.string.product_samsung_galaxy_a56,
-                    imageResource = R.drawable.dien_thoai,
-                    Price = 9490000,
-                    stockQuantity = 20,
-                    description = "Samsung Galaxy A56 smartphone",
-                    categoryId = electronicsId,
-                    name = context.getString(R.string.product_samsung_galaxy_a56),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_sony_wh_ch520,
-                    imageResource = R.drawable.tai_nghe,
-                    Price = 1190000,
-                    stockQuantity = 35,
-                    description = "Sony WH-CH520 wireless headphones",
-                    categoryId = electronicsId,
-                    name = context.getString(R.string.product_sony_wh_ch520),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_xiaomi_robot_vacuum,
-                    imageResource = R.drawable.may_hut_bui,
-                    Price = 4290000,
-                    stockQuantity = 12,
-                    description = "Xiaomi robot vacuum cleaner",
-                    categoryId = appliancesId,
-                    name = context.getString(R.string.product_xiaomi_robot_vacuum),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_anessa_sunscreen,
-                    imageResource = R.drawable.kem_chong_nang,
-                    Price = 389000,
-                    stockQuantity = 50,
-                    description = "Anessa sunscreen protection",
-                    categoryId = beautyId,
-                    name = context.getString(R.string.product_anessa_sunscreen),
-                    isLazMall = true,
-                    vendorId = beautyFashionVendor,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_bioderma_micellar,
-                    imageResource = R.drawable.nuoc_tay_trang,
-                    Price = 489000,
-                    stockQuantity = 40,
-                    description = "Bioderma micellar cleansing water",
-                    categoryId = beautyId,
-                    name = context.getString(R.string.product_bioderma_micellar),
-                    isLazMall = true,
-                    vendorId = beautyFashionVendor,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_adidas_basic_tshirt,
-                    imageResource = R.drawable.ao_thun,
-                    Price = 599000,
-                    stockQuantity = 25,
-                    description = "Adidas basic T-shirt",
-                    categoryId = fashionId,
-                    name = context.getString(R.string.product_adidas_basic_tshirt),
-                    isLazMall = true,
-                    vendorId = beautyFashionVendor,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_xiaomi_backpack,
-                    imageResource = R.drawable.ba_lo,
-                    Price = 549000,
-                    stockQuantity = 18,
-                    description = "Xiaomi everyday backpack",
-                    categoryId = fashionId,
-                    name = context.getString(R.string.product_xiaomi_backpack),
-                    isLazMall = true,
-                    vendorId = beautyFashionVendor,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_huawei_watch_fit,
-                    imageResource = R.drawable.dong_ho,
-                    Price = 1890000,
-                    stockQuantity = 15,
-                    description = "Huawei Watch Fit smartwatch",
-                    categoryId = electronicsId,
-                    name = context.getString(R.string.product_huawei_watch_fit),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_bluestone_blender,
-                    imageResource = R.drawable.may_xay,
-                    Price = 799000,
-                    stockQuantity = 22,
-                    description = "Bluestone electric blender",
-                    categoryId = appliancesId,
-                    name = context.getString(R.string.product_bluestone_blender),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_trung_nguyen_coffee,
-                    imageResource = R.drawable.ca_phe,
-                    Price = 159000,
-                    stockQuantity = 60,
-                    description = "Trung Nguyen coffee",
-                    categoryId = groceryId,
-                    name = context.getString(R.string.product_trung_nguyen_coffee),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_vinamilk_milk,
-                    imageResource = R.drawable.sua_tiet_trung,
-                    Price = 39000,
-                    stockQuantity = 100,
-                    description = "Vinamilk fresh milk",
-                    categoryId = groceryId,
-                    name = context.getString(R.string.product_vinamilk_milk),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                ),
-                Products(
-                    nameResource = R.string.product_panasonic_hair_dryer,
-                    imageResource = R.drawable.may_say_toc,
-                    Price = 699000,
-                    stockQuantity = 16,
-                    description = "Panasonic hair dryer",
-                    categoryId = appliancesId,
-                    name = context.getString(R.string.product_panasonic_hair_dryer),
-                    isLazMall = true,
-                    vendorId = primaryVendorId,
-                    moderationStatus = ProductModerationStatus.APPROVED
-                )
-            )
-            productDao.insertProducts(initialProducts)
-        }
-
-        // Backfill vendorId on any pre-existing v2 or unowned products
-        if (primaryVendorId != null) {
-            productDao.assignUnownedProductsToVendor(primaryVendorId)
-        }
-
-        val hasLazMallLinks = productDao.getAllProducts(
-            collectionCode = CollectionCode.LAZMALL,
-            activeOnly = false,
-            moderationStatus = null,
-            approvedVendorsOnly = false,
-            limit = 1
-        ).isNotEmpty()
-
-        if (!hasLazMallLinks) {
-            val allProducts = productDao.getAllProducts(
-                activeOnly = false,
-                moderationStatus = null,
-                approvedVendorsOnly = false,
-                limit = 200
-            )
-            allProducts.forEachIndexed { index, product ->
-                collectionDao.addProductToCollectionByCode(
-                    productId = product.id,
-                    collectionCode = CollectionCode.LAZMALL,
-                    sortOrder = index
-                )
-
-                val key = product.nameResKey.ifBlank { product.description.lowercase() }
-                if (product.Price <= 700_000) {
-                    collectionDao.addProductToCollectionByCode(product.id, CollectionCode.EVERYDAY, index)
-                }
-                if (product.categoryId == groceryId || key.contains("coffee") || key.contains("milk")) {
-                    collectionDao.addProductToCollectionByCode(product.id, CollectionCode.GROCERY, index)
-                }
-                if (product.Price >= 300_000) {
-                    collectionDao.addProductToCollectionByCode(product.id, CollectionCode.FREE_SHIPPING, index)
-                }
-                if (index % 2 == 0) {
-                    collectionDao.addProductToCollectionByCode(product.id, CollectionCode.DAILY, index)
-                }
-                if (product.categoryId == fashionId || product.categoryId == beautyId || key.contains("xiaomi") || key.contains("adidas")) {
-                    collectionDao.addProductToCollectionByCode(product.id, CollectionCode.TAOBAO, index)
-                }
-            }
-        }
-    }
-
     /** Inserts sample platform-wide (Admin) and shop-specific (Vendor) vouchers for checkout testing. */
     private fun seedVouchers(
         dbHelper: DatabaseHelper,
@@ -520,6 +295,7 @@ object DatabaseSeeder {
     /**
      * Seeds two realistic orders (one DELIVERED/RELEASED for payout testing and one SHIPPING/HELD
      * for dispute/support testing) plus an opening buyer–vendor chat message.
+     * Chỉ chạy khi đã có sản phẩm của vendor chính (sau khi DummyJSON sync); nếu chưa có thì bỏ qua.
      */
     private fun seedSampleOrdersAndSupport(
         dbHelper: DatabaseHelper,
