@@ -19,10 +19,10 @@ object OrderStatus {
  * Escrow settlement states for funds collected on an order.
  */
 object SettlementStatus {
-    /** Funds are held by the platform until delivery completes without open disputes. */
+    /** Funds are held by the platform until delivery is confirmed by the buyer without open disputes. */
     const val HELD = "HELD"
 
-    /** Funds have been released into the vendor's withdrawable balance. */
+    /** Funds have been released into the vendor's withdrawable balance after buyer confirmation or dispute resolution. */
     const val RELEASED = "RELEASED"
 
     /** Funds were returned to the buyer via cancellation or admin-enforced refund. */
