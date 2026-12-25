@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,6 +70,7 @@ import com.example.project.model.Order
 import com.example.project.model.OrderItem
 import com.example.project.model.OrderStatus
 import com.example.project.model.OrderWithItems
+import com.example.project.model.SettlementStatus
 import com.example.project.model.SupportThreadSummary
 import com.example.project.ui.components.EcomOrange
 import com.example.project.ui.components.EmptyStateCard
@@ -114,6 +116,9 @@ fun BuyerOrdersScreen(
         onCancelOrder = { orderId ->
             buyerId?.let { buyerOrderViewModel.cancelOrder(it, orderId) }
         },
+        onConfirmReceived = { orderId ->
+            buyerId?.let { buyerOrderViewModel.confirmOrderReceived(it, orderId) }
+        },
         onSubmitDispute = { orderId, reason, desc ->
             buyerId?.let { buyerOrderViewModel.submitDispute(it, orderId, reason, desc) }
         },
@@ -129,7 +134,7 @@ fun BuyerOrdersScreen(
 
 /**
  * Stateless buyer dashboard with two tabs (My Orders and Shop Support Chats),
- * plus modal dialogs for reporting an order dispute and chatting with a vendor.
+ * plus modal dialogs for confirming receipt, reporting an order dispute, and chatting with a vendor.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,6 +145,7 @@ fun BuyerOrdersContent(
     onLoginClick: () -> Unit,
     onClearSnackbar: () -> Unit,
     onCancelOrder: (Int) -> Unit,
+    onConfirmReceived: (Int) -> Unit,
     onSubmitDispute: (Int, String, String) -> Unit,
     onOpenChat: (Int, String, Int?) -> Unit,
     onCloseChat: () -> Unit,
@@ -148,6 +154,7 @@ fun BuyerOrdersContent(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var orderForDispute by remember { mutableStateOf<Order?>(null) }
+    var orderPendingConfirm by remember { mutableStateOf<Order?>(null) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -235,6 +242,7 @@ fun BuyerOrdersContent(
                     disputesByOrderId = uiState.disputesByOrderId,
                     shopNamesByVendorId = uiState.shopNamesByVendorId,
                     onCancelOrder = onCancelOrder,
+                    onConfirmReceived = { orderPendingConfirm = it },
                     onOpenDispute = { orderForDispute = it },
                     onOpenChat = onOpenChat
                 )
@@ -247,6 +255,17 @@ fun BuyerOrdersContent(
                 )
             }
         }
+    }
+
+    orderPendingConfirm?.let { targetOrder ->
+        ConfirmReceiptDialog(
+            order = targetOrder,
+            onDismiss = { orderPendingConfirm = null },
+            onConfirm = {
+                onConfirmReceived(targetOrder.id)
+                orderPendingConfirm = null
+            }
+        )
     }
 
     orderForDispute?.let { targetOrder ->
@@ -272,13 +291,14 @@ fun BuyerOrdersContent(
     }
 }
 
-/** Displays the buyer's order cards with status badges, dispute verdicts, cancel, dispute, and chat actions. */
+/** Displays the buyer's order cards with status badges, receipt confirmation, dispute verdicts, and chat actions. */
 @Composable
 private fun BuyerOrdersList(
     orders: List<OrderWithItems>,
     disputesByOrderId: Map<Int, Dispute>,
     shopNamesByVendorId: Map<Int, String>,
     onCancelOrder: (Int) -> Unit,
+    onConfirmReceived: (Order) -> Unit,
     onOpenDispute: (Order) -> Unit,
     onOpenChat: (Int, String, Int?) -> Unit
 ) {
@@ -361,6 +381,38 @@ private fun BuyerOrdersList(
                         }
                     }
 
+                    val canConfirmReceived = order.status == OrderStatus.DELIVERED &&
+                        order.settlementStatus == SettlementStatus.HELD &&
+                        dispute == null
+                    val isReceiptConfirmed = order.status == OrderStatus.DELIVERED &&
+                        order.settlementStatus == SettlementStatus.RELEASED
+
+                    if (isReceiptConfirmed) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        StatusBadge(text = "Received Confirmed", color = StatusGreen)
+                    } else if (canConfirmReceived) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Delivered — confirm receipt to release payment to the shop.",
+                            fontSize = 12.sp,
+                            color = StatusAmber
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = { onConfirmReceived(order) },
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Confirm Received", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (order.vendorId != null) {
@@ -382,7 +434,8 @@ private fun BuyerOrdersList(
                             }
                         } else if (dispute == null &&
                             order.status != OrderStatus.CANCELLED &&
-                            order.status != OrderStatus.REFUNDED
+                            order.status != OrderStatus.REFUNDED &&
+                            order.settlementStatus != SettlementStatus.RELEASED
                         ) {
                             Button(
                                 onClick = { onOpenDispute(order) },
@@ -539,6 +592,44 @@ private fun OpenDisputeDialog(
     )
 }
 
+/** Confirmation dialog ensuring the buyer verifies received items before releasing escrow to the shop. */
+@Composable
+private fun ConfirmReceiptDialog(
+    order: Order,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Confirm Order Received", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Order: ${order.orderCode} (${formatVnd(order.totalAmount)})",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Confirm that you have received all items in good condition. Payment will be released to the shop for withdrawal and you will no longer be able to file a dispute for this order.",
+                    fontSize = 13.sp,
+                    color = NeutralGray
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = StatusGreen)
+            ) {
+                Text("Confirm Received")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
 private fun buyerOrderStatusColor(status: String): Color = when (status) {
     OrderStatus.PENDING -> StatusAmber
     OrderStatus.CONFIRMED -> StatusBlue
@@ -571,7 +662,8 @@ private fun BuyerOrdersPreview() {
                             shippingAddress = "123 Le Loi, Q1",
                             receiverName = "Nguyen Van Khach",
                             receiverPhone = "0901234567",
-                            status = OrderStatus.SHIPPING
+                            status = OrderStatus.DELIVERED,
+                            settlementStatus = SettlementStatus.HELD
                         ),
                         items = listOf(
                             OrderItem(
@@ -591,6 +683,7 @@ private fun BuyerOrdersPreview() {
             onLoginClick = {},
             onClearSnackbar = {},
             onCancelOrder = {},
+            onConfirmReceived = {},
             onSubmitDispute = { _, _, _ -> },
             onOpenChat = { _, _, _ -> },
             onCloseChat = {},
