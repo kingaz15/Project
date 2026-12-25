@@ -1,6 +1,5 @@
 package com.example.project.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -535,16 +534,13 @@ private fun AdminFinanceOverviewTab(
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Column {
                             Text(
                                 text = "Platform Commission Earned: ${formatVnd(summary.totalCommissionEarned)}",
                                 color = Color.White,
@@ -559,18 +555,11 @@ private fun AdminFinanceOverviewTab(
                         }
                         OutlinedButton(
                             onClick = onEditCommissionClick,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                         ) {
                             Icon(Icons.Default.Percent, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Edit %",
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Text("Edit %", fontSize = 12.sp)
                         }
                     }
                 }

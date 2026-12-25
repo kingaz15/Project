@@ -15,7 +15,6 @@ import com.example.project.data.voucher.VoucherRepository
 import com.example.project.model.AccountRole
 import com.example.project.model.Category
 import com.example.project.model.Dispute
-import com.example.project.model.OrderStatus
 import com.example.project.model.OrderWithItems
 import com.example.project.model.ProductModerationStatus
 import com.example.project.model.Products
@@ -227,7 +226,7 @@ class VendorViewModel(
         }
     }
 
-    /** Advances a shop order's fulfillment state (funds remain held in escrow until buyer confirms receipt). */
+    /** Advances a shop order's fulfillment state (triggering escrow release on DELIVERED). */
     fun updateOrderStatus(vendorId: Int, orderId: Int, newStatus: String) {
         viewModelScope.launch {
             try {
@@ -236,11 +235,10 @@ class VendorViewModel(
                 }
                 _uiState.update {
                     it.copy(
-                        snackbarMessage = when {
-                            !updated -> "Cannot change status for this order"
-                            newStatus == OrderStatus.DELIVERED ->
-                                "Order marked as DELIVERED. Waiting for buyer confirmation before payout is available."
-                            else -> "Order status updated to $newStatus"
+                        snackbarMessage = if (updated) {
+                            "Order status updated to $newStatus"
+                        } else {
+                            "Cannot change status for this order"
                         }
                     )
                 }

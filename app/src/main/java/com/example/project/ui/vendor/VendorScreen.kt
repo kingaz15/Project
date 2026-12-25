@@ -583,7 +583,7 @@ private fun VendorOverviewTab(
                         value = formatVnd(summary.heldBalance),
                         icon = Icons.Default.AccountBalanceWallet,
                         accent = StatusAmber,
-                        subtitle = "Awaiting buyer confirm",
+                        subtitle = "Awaiting delivery",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -620,7 +620,7 @@ private fun VendorOverviewTab(
             item {
                 EmptyStateCard(
                     title = "No withdrawal requests yet",
-                    subtitle = "Funds release into your available balance once buyers confirm receipt of delivered orders."
+                    subtitle = "Delivered orders without open disputes release funds into your available balance."
                 )
             }
         } else {
@@ -808,18 +808,10 @@ private fun VendorOrdersTab(
                                 fontWeight = FontWeight.SemiBold,
                                 color = EcomOrange
                             )
-                            val settlementLabel = when {
-                                order.status == OrderStatus.DELIVERED &&
-                                    order.settlementStatus == SettlementStatus.HELD ->
-                                    "HELD (Awaiting buyer confirm)"
-                                order.settlementStatus == SettlementStatus.RELEASED ->
-                                    "RELEASED (Ready to withdraw)"
-                                else -> order.settlementStatus
-                            }
                             Text(
-                                text = "Commission: ${formatVnd(order.platformCommissionAmount)} · Settlement: $settlementLabel",
+                                text = "Commission: ${formatVnd(order.platformCommissionAmount)} · Settlement: ${order.settlementStatus}",
                                 fontSize = 11.sp,
-                                color = if (order.settlementStatus == SettlementStatus.RELEASED) StatusGreen else Color.Gray
+                                color = Color.Gray
                             )
                         }
                         IconButton(
