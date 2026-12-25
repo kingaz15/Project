@@ -56,8 +56,4 @@ class OrderRepository(context: Context) {
 
     fun updateOrderStatus(orderId: Int, newStatus: String): Boolean =
         orderDao.updateOrderStatus(orderId, newStatus)
-
-    /** Confirms receipt by [buyerId] and releases escrow funds so the vendor can withdraw. */
-    fun confirmOrderReceived(orderId: Int, buyerId: Int): Boolean =
-        orderDao.confirmOrderReceived(orderId, buyerId)
 }
