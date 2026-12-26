@@ -242,7 +242,7 @@ fun VendorDashboardContent(
     }
 
     Scaffold(
-        containerColor = Color(0xFFF5F5F5),
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -327,7 +327,7 @@ fun VendorDashboardContent(
 
             PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = EcomOrange,
                 edgePadding = 8.dp
             ) {
@@ -627,7 +627,7 @@ private fun VendorOverviewTab(
             items(withdrawals, key = { it.id }) { item ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -645,8 +645,8 @@ private fun VendorOverviewTab(
                             StatusBadge(text = item.status, color = badgeColor)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "Bank: ${item.bankInfo}", fontSize = 12.sp, color = NeutralGray)
-                        Text(text = "Requested: ${formatTimestamp(item.createdAt)}", fontSize = 11.sp, color = Color.Gray)
+                        Text(text = "Bank: ${item.bankInfo}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = "Requested: ${formatTimestamp(item.createdAt)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (item.adminNote.isNotBlank()) {
                             Text(
                                 text = "Admin note: ${item.adminNote}",
@@ -687,7 +687,7 @@ private fun VendorInventoryTab(
         items(products, key = { it.id }) { product ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
                     modifier = Modifier
@@ -769,7 +769,7 @@ private fun VendorOrdersTab(
             val order = orderWithItems.order
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -785,12 +785,12 @@ private fun VendorOrdersTab(
                     Text(
                         text = "Buyer: ${order.receiverName} · ${order.receiverPhone}",
                         fontSize = 12.sp,
-                        color = NeutralGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "Address: ${order.shippingAddress}",
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     orderWithItems.items.forEach { item ->
@@ -811,7 +811,7 @@ private fun VendorOrdersTab(
                             Text(
                                 text = "Commission: ${formatVnd(order.platformCommissionAmount)} · Settlement: ${order.settlementStatus}",
                                 fontSize = 11.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(
@@ -881,7 +881,7 @@ private fun VendorVouchersTab(
         items(vouchers, key = { it.id }) { voucher ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
                     modifier = Modifier
@@ -904,7 +904,7 @@ private fun VendorVouchersTab(
                         Text(
                             text = "Min order: ${formatVnd(voucher.minOrderAmount)} · Used: ${voucher.usedCount}/${voucher.usageLimit}",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
@@ -948,7 +948,7 @@ private fun VendorProfileTab(
     ) {
         Card(
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1044,7 +1044,7 @@ private fun VendorSupportTab(
                     .fillMaxWidth()
                     .clickable { onOpenThread(thread) },
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -1066,14 +1066,14 @@ private fun VendorSupportTab(
                         Text(
                             text = thread.lastMessage,
                             fontSize = 13.sp,
-                            color = NeutralGray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = formatTimestamp(thread.lastTimestamp),
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (thread.unreadCount > 0) {

@@ -12,6 +12,8 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -58,6 +60,8 @@ fun ProjectTopAppBar(
     onAdminClick: () -> Unit = {},
     onVendorClick: () -> Unit = {},
     onOrdersClick: () -> Unit = {},
+    isDarkTheme: Boolean = false,
+    onToggleDarkMode: (() -> Unit)? = null,
     cartCount: Int = 0,
     onCartClick: () -> Unit = {}
 ) {
@@ -87,6 +91,16 @@ fun ProjectTopAppBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+
+                if (onToggleDarkMode != null) {
+                    IconButton(onClick = onToggleDarkMode) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                            tint = Color.White
+                        )
+                    }
+                }
 
                 if (currentUserName == null) {
                     TextButton(
@@ -166,7 +180,7 @@ fun ProjectTopAppBar(
                         .weight(1f)
                         .height(40.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White)
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -181,7 +195,10 @@ fun ProjectTopAppBar(
                         value = searchText,
                         onValueChange = onSearchTextChange,
                         singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = Color(0xFF222222)),
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
                         cursorBrush = SolidColor(EcomOrange),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -191,7 +208,7 @@ fun ProjectTopAppBar(
                                 if (searchText.isEmpty()) {
                                     Text(
                                         text = "Search products...",
-                                        color = Color.Gray,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 14.sp
                                     )
                                 }
@@ -203,7 +220,7 @@ fun ProjectTopAppBar(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Clear search",
-                            tint = Color.Gray,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .size(18.dp)
                                 .clickable { onSearchTextChange("") }

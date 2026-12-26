@@ -1,30 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
-                android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+
+    <group
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateX="3.8"
+        android:translateY="5.5">
+
+        <!-- Tail -->
+        <path
+            android:fillColor="#FFD4A65E"
+            android:pathData="M27.8,44.2 C24.6,46.0 23.4,50.5 24.8,54.8 C25.2,55.5 25.9,55.2 25.8,54.3 C25.0,51.0 25.8,47.5 28.5,45.6 Z" />
+
+        <!-- Hind right (inner) upper leg -->
+        <path
+            android:fillColor="#FF3F384A"
+            android:pathData="M31.5,58.5 L39.8,55.0 L37.8,63.2 L35.0,65.4 L30.2,61.0 Z" />
+
+        <!-- Hind right lower leg (teal) -->
+        <path
+            android:fillColor="#FF18596B"
+            android:pathData="M34.6,64.8 L37.8,62.8 L41.2,72.4 L37.4,72.4 L34.4,66.2 Z" />
+
+        <!-- Hind left thigh (warm tan) -->
+        <path
+            android:fillColor="#FFC6985F"
+            android:pathData="M27.6,45.4 L43.2,47.6 L40.2,55.6 L34.6,59.5 L27.2,59.0 L29.4,52.8 Z" />
+
+        <!-- Hind left mid hock (taupe) -->
+        <path
+            android:fillColor="#FFA67E4F"
+            android:pathData="M27.2,58.8 L34.8,59.2 L30.5,63.2 L26.0,61.8 Z" />
+        <path
+            android:fillColor="#FF7C6854"
+            android:pathData="M26.0,61.5 L30.6,63.0 L29.0,66.2 L25.4,64.8 Z" />
+
+        <!-- Hind left lower leg (teal) -->
+        <path
+            android:fillColor="#FF18596B"
+            android:pathData="M25.4,64.6 L29.1,66.0 L27.4,70.2 L28.4,72.4 L24.5,72.4 L24.8,67.5 Z" />
+
+        <!-- Underbelly (deep plum) -->
+        <path
+            android:fillColor="#FF543643"
+            android:pathData="M40.0,55.4 L42.4,53.2 L68.8,56.0 L67.6,60.2 L54.6,60.4 L48.2,60.2 L44.4,63.4 L43.8,59.0 L39.8,56.6 Z" />
+
+        <!-- Lower flank (medium brown) -->
+        <path
+            android:fillColor="#FF9E7247"
+            android:pathData="M42.8,47.4 L50.2,49.4 L55.4,53.4 L50.4,55.8 L41.4,54.0 Z" />
+
+        <!-- Upper-left rump (light cream) -->
+        <path
+            android:fillColor="#FFEBD7A0"
+            android:pathData="M27.6,45.4 L29.0,43.4 L43.4,37.8 L45.6,39.8 L43.2,47.8 Z" />
+
+        <!-- Mid-back (warm gold) -->
+        <path
+            android:fillColor="#FFEDC35B"
+            android:pathData="M43.4,37.8 L53.4,33.6 L53.8,37.6 L50.0,49.6 L43.2,47.8 L45.6,39.8 Z" />
+
+        <!-- Hump crest slice (mustard gold) -->
+        <path
+            android:fillColor="#FFE4A52C"
+            android:pathData="M53.4,33.6 C55.6,32.7 58.2,32.2 60.4,32.2 L58.6,41.6 L53.4,37.6 Z" />
+
+        <!-- Mid rib wedge (ochre tan) -->
+        <path
+            android:fillColor="#FFBF9055"
+            android:pathData="M53.4,37.6 L58.6,41.6 L55.2,52.8 L51.4,45.2 L50.0,49.6 Z" />
+
+        <!-- Mid rib shadow facet -->
+        <path
+            android:fillColor="#FF8D613C"
+            android:pathData="M51.4,45.2 L55.2,52.8 L54.0,55.2 L49.4,50.8 Z" />
+
+        <!-- Deep chestnut shoulder core -->
+        <path
+            android:fillColor="#FF6F3E33"
+            android:pathData="M58.6,41.6 L70.6,54.2 L68.4,56.8 L50.4,56.2 L55.2,52.8 Z" />
+
+        <!-- Iconic burnt orange front hump -->
+        <path
+            android:fillColor="#FFEB7E2B"
+            android:pathData="M60.4,32.2 C65.2,31.9 69.2,32.8 72.2,35.8 L74.2,38.8 L72.4,56.4 L58.6,41.6 Z" />
+
+        <!-- Shaggy front upper legs (deep indigo-slate) -->
+        <path
+            android:fillColor="#FF413A4D"
+            android:pathData="M53.6,57.4 L67.6,56.8 L69.8,53.4 L74.0,58.2 L71.2,61.6 L68.6,64.8 L62.0,65.2 L54.4,64.6 L54.0,61.4 Z" />
+
+        <!-- Front lower legs (teal) -->
+        <path
+            android:fillColor="#FF18596B"
+            android:pathData="M55.2,64.2 L68.4,64.0 L67.8,67.6 L69.4,72.4 L65.2,72.4 L63.0,68.8 L60.8,68.6 L59.6,71.0 L60.6,72.4 L56.4,72.4 L56.8,68.2 L55.2,67.2 Z" />
+
+        <!-- Head: deep plum nose & pointed beard -->
+        <path
+            android:fillColor="#FF593744"
+            android:pathData="M72.6,51.2 L84.2,51.6 C85.4,53.2 84.8,55.2 82.6,56.0 L80.8,57.4 L76.6,64.2 L74.4,58.4 L72.4,56.2 Z" />
+
+        <!-- Head: dark brown muzzle bridge -->
+        <path
+            android:fillColor="#FF6C3B34"
+            android:pathData="M72.4,48.0 L83.4,48.6 L84.2,52.0 L72.6,51.6 Z" />
+
+        <!-- Head: terracotta mane/cheek -->
+        <path
+            android:fillColor="#FF8E3D40"
+            android:pathData="M70.4,40.4 C71.6,38.4 73.6,37.4 76.2,37.6 L82.8,41.0 L84.6,45.2 L83.6,46.6 L84.4,48.8 L83.4,49.4 L70.2,48.8 L69.4,44.4 Z" />
+
+        <!-- Head: bright burnt-sienna crown fur -->
+        <path
+            android:fillColor="#FFC24C30"
+            android:pathData="M72.4,38.4 C75.2,36.8 79.4,37.6 82.8,40.8 L84.8,43.8 L82.8,43.4 L83.8,45.6 L80.4,43.6 L76.4,43.0 L73.0,40.6 Z" />
+
+        <!-- Iconic pale silver-blue curved horn -->
+        <path
+            android:fillColor="#FFC4CEDB"
+            android:pathData="M74.4,44.0 C76.6,44.2 78.6,42.6 78.4,39.4 C79.8,40.2 80.5,42.2 79.6,44.0 C78.6,45.8 76.0,46.0 74.2,44.6 Z" />
+    </group>
 </vector>

@@ -59,13 +59,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Shared semantic status colors reused across Admin, Vendor, and Buyer badges/cards
-val StatusGreen = Color(0xFF2E7D32)
-val StatusBlue = Color(0xFF1565C0)
-val StatusAmber = Color(0xFFEF6C00)
-val StatusRed = Color(0xFFC62828)
-val StatusPurple = Color(0xFF6A1B9A)
-val NeutralGray = Color(0xFF616161)
+// Shared semantic status colors tuned for readability in both Light and Dark themes
+val StatusGreen = Color(0xFF2E9E47)
+val StatusBlue = Color(0xFF2196F3)
+val StatusAmber = Color(0xFFFB8C00)
+val StatusRed = Color(0xFFE53935)
+val StatusPurple = Color(0xFFAB47BC)
+val NeutralGray = Color(0xFF8A8A8A)
 
 /** Formats an epoch timestamp (ms) into `dd/MM/yyyy HH:mm`, or returns `"—"` when unset. */
 fun formatTimestamp(epochMillis: Long): String {
@@ -90,7 +90,7 @@ fun DashboardMetricCard(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -123,7 +123,7 @@ fun DashboardMetricCard(
                 Text(
                     text = title,
                     fontSize = 12.sp,
-                    color = NeutralGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -173,7 +173,7 @@ fun EmptyStateCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier
@@ -184,13 +184,13 @@ fun EmptyStateCard(
             Icon(
                 imageVector = Icons.Default.Info,
                 contentDescription = null,
-                tint = Color.Gray,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(36.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(modifier = Modifier.height(4.dp))
-            Text(text = subtitle, fontSize = 13.sp, color = Color.Gray)
+            Text(text = subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -353,7 +353,7 @@ fun SupportChatDialog(
                 if (messages.isEmpty()) {
                     Text(
                         text = "No messages yet. Start the conversation below.",
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
@@ -371,19 +371,19 @@ fun SupportChatDialog(
                                 horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
                             ) {
                                 Surface(
-                                    color = if (isMine) EcomOrange else Color(0xFFEEEEEE),
+                                    color = if (isMine) EcomOrange else MaterialTheme.colorScheme.surfaceVariant,
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                         Text(
                                             text = msg.content,
-                                            color = if (isMine) Color.White else Color(0xFF222222),
+                                            color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface,
                                             fontSize = 13.sp
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "${msg.senderName.ifBlank { msg.senderRole }} · ${formatTimestamp(msg.createdAt)}",
-                                            color = if (isMine) Color.White.copy(alpha = 0.8f) else Color.Gray,
+                                            color = if (isMine) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 10.sp
                                         )
                                     }

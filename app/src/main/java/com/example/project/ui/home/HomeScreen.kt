@@ -78,8 +78,6 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
-private val ScreenBackground = Color(0xFFF5F5F5)
-
 /** Id danh mục "Voucher" trong LocalDataAppProvider: HomeScreen tự mở sheet, không điều hướng. */
 private const val VOUCHER_CATEGORY_ID = 9
 
@@ -104,6 +102,8 @@ fun HomeScreen(
     currentUserName: String? = null,
     isAdmin: Boolean = false,
     isVendor: Boolean = false,
+    isDarkTheme: Boolean = false,
+    onToggleDarkMode: (() -> Unit)? = null,
     cartCount: Int = 0,
     snackbarMessage: String? = null,
     onSnackbarShown: () -> Unit = {},
@@ -162,7 +162,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = ScreenBackground,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             ProjectTopAppBar(
@@ -177,6 +177,8 @@ fun HomeScreen(
                 onAdminClick = onAdminClick,
                 onVendorClick = onVendorClick,
                 onOrdersClick = onOrdersClick,
+                isDarkTheme = isDarkTheme,
+                onToggleDarkMode = onToggleDarkMode,
                 cartCount = cartCount,
                 onCartClick = onCartClick
             )
@@ -247,7 +249,7 @@ fun HomeScreen(
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -300,7 +302,7 @@ fun HomeScreen(
                         else "Search Results (${products.size})",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF222222)
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
             }
@@ -361,7 +363,7 @@ private fun VoucherSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -373,12 +375,12 @@ private fun VoucherSheet(
                 text = "Vouchers",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF222222)
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "Enter the code at checkout",
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -397,7 +399,7 @@ private fun VoucherSheet(
                 vouchers.isEmpty() -> {
                     Text(
                         text = "No vouchers available right now",
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 32.dp),
@@ -431,7 +433,7 @@ private fun VoucherCard(voucher: Voucher) {
     val scopeLabel = if (voucher.scope == VoucherScope.PLATFORM) "All shops" else "Shop voucher"
 
     Surface(
-        color = Color(0xFFFFF4F0),
+        color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -479,14 +481,14 @@ private fun VoucherCard(voucher: Voucher) {
                 Text(
                     text = voucher.title,
                     fontSize = 13.sp,
-                    color = Color(0xFF333333),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "$scopeLabel · Min. ${formatVnd(voucher.minOrderAmount)}",
                     fontSize = 11.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -614,7 +616,7 @@ private fun PromoBannerCarousel() {
                         .height(6.dp)
                         .width(if (selected) 18.dp else 6.dp)
                         .clip(CircleShape)
-                        .background(if (selected) EcomOrange else Color(0xFFD0D0D0))
+                        .background(if (selected) EcomOrange else MaterialTheme.colorScheme.outline)
                 )
             }
         }
@@ -645,7 +647,7 @@ private fun FlashSaleSection(
     val seconds = totalSeconds % 60
 
     Surface(
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -695,7 +697,7 @@ private fun TimeBox(value: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF222222))
+            .background(Color(0xFF2E2E2E))
             .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
         Text(
@@ -771,7 +773,7 @@ private fun SoldProgressPill(fraction: Float, label: String) {
             .fillMaxWidth()
             .height(16.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFFFFD6CC))
+            .background(EcomOrange.copy(alpha = 0.28f))
     ) {
         Box(
             modifier = Modifier
@@ -813,7 +815,7 @@ private fun SectionTitle(title: String, modifier: Modifier = Modifier) {
         text = title,
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF222222),
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(vertical = 4.dp)
     )
 }
@@ -830,15 +832,15 @@ private fun EmptyProductsState(isSearching: Boolean) {
             Icon(
                 imageVector = Icons.Default.SearchOff,
                 contentDescription = null,
-                tint = Color.LightGray,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(64.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = "No matching products found", color = Color.Gray)
+            Text(text = "No matching products found", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             CircularProgressIndicator(color = EcomOrange)
             Spacer(modifier = Modifier.height(12.dp))
-            Text(text = "Loading products...", color = Color.Gray)
+            Text(text = "Loading products...", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

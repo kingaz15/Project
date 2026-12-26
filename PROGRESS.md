@@ -1,28 +1,26 @@
 # PROGRESS.md — Current Project State
 *(Rule: Keep < 40 lines. Overwrite after each verified step; do not append history.)*
 
-## Phase 1 Checklist (Completed)
-- [x] Offline-first DummyJSON sync (`data/remote/`, `ProductDao`, `ProductRepository`, `ProductViewModel`, `ui/utils/ProductDisplayUtils.kt`)
-- [x] Full catalog sync: `DummyJsonApi` / `ProductRepository.syncProductsFromApi` now fetch `limit=0` (all 194 DummyJSON items + 12 seeded = 206); raised query limits to `500` in `ProductDao`, `ProductRepository`, `SupportContextBuilder`
+## Phase 1 & Phase 2 Checklist (Completed)
+- [x] P1: Offline-first DummyJSON full catalog sync (`limit=0`, 194 API + 12 seeded = 206; query limit `500`)
+- [x] P2: CSKH Chatbox — Level 2 Hybrid Vector RAG (`gemini-embedding-001` + SQLite v6 cache + `gemini-3.5-flash-lite` + 100% offline fallback)
 
-## Phase 2 Checklist — CSKH Chatbox (Completed)
-*(Spec: `docs/ROADMAP_SPEC_P2.md`)*
-- [x] Step 1: `BuildConfig` (`GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_EMBEDDING_MODEL=gemini-embedding-001` from `local.properties`) + `app/src/main/assets/support_kb.json`
-- [x] Step 2: Raw SQLite v6 (`ChatboxMessages`, `RagEmbeddingCache`), `ChatboxModels`, `ChatboxMessageDao`, `RagEmbeddingCacheDao`
-- [x] Step 3: `GeminiApi` + `VectorMath` + `KnowledgeBaseLoader` + `SupportContextBuilder` + `HybridRagRetriever` + `LocalSupportBotEngine` + `SupportChatboxRepository`
-- [x] Step 4: `viewModel/SupportChatboxViewModel.kt`
-- [x] Step 5: Approved UI (`SupportChatboxScreen`, minimal edits in `NavController`, `HomeScreen`) + safe Logcat diagnostics + `./gradlew app:testDebugUnitTest app:assembleDebug` (22 passed, 0 failed)
+## UI, Theme & Branding Enhancements (Completed)
+- [x] Full Dark Theme support (`ThemePreferences`, `ThemeViewModel`, `MainActivity` edge-to-edge bars, `ui/theme/{Color,Theme}.kt`, `res/values-night/themes.xml`) + TopAppBar toggle + semantic `MaterialTheme.colorScheme` across all screens
+- [x] App Launcher Icon updated to **#1 Dark Sunset Emblem** (geometric bison Adaptive Icon vector + monochrome + all `mipmap-*` WebP densities)
+- [x] Verified `./gradlew app:assembleDebug` (0 errors)
 
 ## Active Decisions & Constraints
-- Phase 1 Catalog: `GET products?limit=0` fetches all 194 DummyJSON items into SQLite inside a transaction; storefront/vendor/admin/chatbox query limits raised to `500`.
-- Phase 2 RAG: Level 2 Hybrid Vector RAG (`gemini-embedding-001` + SQLite cache + live SQLite reads + `gemini-3.5-flash-lite` + 100% offline fallback).
-- Schema (Approved): Option B — `DATABASE_VERSION = 6` (`ChatboxMessages`, `RagEmbeddingCache`); `SupportMessages` untouched.
-- Secrets: `GEMINI_API_KEY` from `local.properties` -> `BuildConfig` (default `""`), sent via `x-goog-api-key` header (never logged).
-- Localization: UI text/chips/errors = English; product names/descriptions = Vietnamese; bot replies match user language.
-- Approved `ui/` files touched: `ui/utils/ProductDisplayUtils.kt` (P1), `ui/support/SupportChatboxScreen.kt` (new, P2), `ui/components/NavController.kt` (P2), `ui/home/HomeScreen.kt` (P2).
+- Theme: `ThemeMode` (`SYSTEM` default / `LIGHT` / `DARK`) persisted in `SharedPreferences` (`ecommerce_theme_prefs`); `dynamicColor = false`.
+- Launcher Icon: Option #1 (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/`, `mipmap-{mdpi..xxxhdpi}/*.webp`).
+- Phase 1/2: Raw SQLite v6 (`ChatboxMessages`, `RagEmbeddingCache`); secrets via `local.properties` -> `BuildConfig` (never logged).
+- Approved `ui/` & `res/` files touched:
+  - P1/P2: `ui/utils/ProductDisplayUtils.kt`, `ui/support/SupportChatboxScreen.kt`, `ui/components/NavController.kt`, `ui/home/HomeScreen.kt`
+  - Dark Theme: `ui/theme/{Color,Theme}.kt`, `ui/components/{NavController,TopAppBar,NavigationBar,CategoryItem,ProductComponents,ProductDetailSheet,DashboardComponents}.kt`, `ui/{home/HomeScreen,features/LazMall,cart/CartScreen,wishlist/WishlistScreen,buyer/BuyerOrdersScreen,LoginScreen,support/SupportChatboxScreen,vendor/VendorScreen,AdminScreen}.kt`
+  - App Icon: `res/drawable/ic_launcher_{background,foreground,monochrome}.xml`, `res/mipmap-anydpi-v26/ic_launcher{,_round}.xml`, `res/mipmap-{mdpi..xxxhdpi}/ic_launcher{,_round}.webp`
 
 ## Known Issues / Blockers
 - None.
 
 ## Next Step
-- Run app on emulator to sync all 194 DummyJSON items (206 total) and verify browsing/search/chatbox.
+- Run app on emulator to visually verify the new Dark Sunset Bison launcher icon and Dark/Light theme switching.

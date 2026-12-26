@@ -82,7 +82,7 @@ import com.example.project.viewModel.AccountViewModel
 
 private const val REGISTER_SUCCESS_MESSAGE = "Registration successful"
 private const val VENDOR_REGISTER_SUCCESS_PREFIX = "Vendor registration submitted"
-private val SuccessGreen = Color(0xFF2E7D32)
+private val SuccessGreen = Color(0xFF2E9E47)
 
 /**
  * Authentication screen supporting Login and Registration for both Buyers (`USER`) and
@@ -247,7 +247,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F5F5))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Box(
             modifier = Modifier
@@ -312,7 +312,7 @@ fun LoginScreen(
 
             Card(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -321,7 +321,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF2F2F2))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .padding(4.dp)
                     ) {
                         listOf("Log In" to true, "Sign Up" to false).forEach { (label, loginTab) ->
@@ -330,14 +330,14 @@ fun LoginScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) Color.White else Color.Transparent)
+                                    .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
                                     .clickable(enabled = !isLoading) { switchTab(loginTab) }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (selected) EcomOrange else Color.Gray,
+                                    color = if (selected) EcomOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
@@ -516,7 +516,7 @@ fun LoginScreen(
                         Text(
                             text = "Quick fill demo accounts (SQLite):",
                             fontSize = 13.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
@@ -590,7 +590,7 @@ fun LoginScreen(
             ) {
                 Text(
                     text = if (isLoginTab) "Don't have an account? " else "Already have an account? ",
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
                 Text(

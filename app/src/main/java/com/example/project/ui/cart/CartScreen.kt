@@ -212,6 +212,7 @@ private fun CartScreenContent(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -230,35 +231,37 @@ private fun CartScreenContent(
             Column {
                 if (currentAccount != null && cartItems.isNotEmpty()) {
                     HorizontalDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Total Payment",
-                                fontSize = 13.sp,
-                                color = Color.Gray
-                            )
-                            Text(
-                                text = formatVnd(selectedTotalPrice),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEE4D2D)
-                            )
-                        }
-
-                        Button(
-                            onClick = {
-                                onClearCheckoutError()
-                                showCheckoutDialog = true
-                            },
-                            enabled = selectedTotalPrice > 0L && !isLoading,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Buy Now")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Total Payment",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatVnd(selectedTotalPrice),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFEE4D2D)
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    onClearCheckoutError()
+                                    showCheckoutDialog = true
+                                },
+                                enabled = selectedTotalPrice > 0L && !isLoading,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEE4D2D))
+                            ) {
+                                Text("Buy Now")
+                            }
                         }
                     }
                 }
@@ -294,7 +297,7 @@ private fun CartScreenContent(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Please log in to view your cart and purchase products.",
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
@@ -324,7 +327,7 @@ private fun CartScreenContent(
                 ) {
                     Text(
                         text = "Your cart is empty",
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 16.sp
                     )
                 }
@@ -423,13 +426,13 @@ private fun CartItemRow(
             if (item.cartItem.variantLabel.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
-                    color = Color(0xFFF2F2F2),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Text(
                         text = item.cartItem.variantLabel,
                         fontSize = 11.sp,
-                        color = Color(0xFF666666),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -453,12 +456,12 @@ private fun CartItemRow(
                     "${formatVnd(item.unitPrice)} / item"
                 },
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = "In stock: ${item.product.stockQuantity}",
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -559,7 +562,7 @@ private fun CheckoutDialog(
                     Text(
                         text = "Subtotal: ${formatVnd(totalAmount)}",
                         fontSize = 13.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (discount > 0L) {
                         Text(
