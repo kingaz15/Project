@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateX="3.8"
+        android:translateY="5.5">
+
+        <!-- Monochrome bison silhouette for Android 13+ themed icons -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M27.8,44.2 C24.6,46.0 23.4,50.5 24.8,54.8 C25.2,55.5 25.9,55.2 25.8,54.3 C25.0,51.0 25.8,47.5 28.5,45.6 L29.4,52.8 L27.2,59.0 L26.0,61.8 L25.4,64.8 L24.8,67.5 L24.5,72.4 L28.4,72.4 L27.4,70.2 L29.1,66.0 L30.6,63.0 L33.4,63.4 L34.6,65.2 L34.4,66.2 L37.4,72.4 L41.2,72.4 L37.8,62.8 L39.8,56.6 L43.8,59.0 L44.4,63.4 L48.2,60.2 L54.0,61.4 L54.4,64.6 L55.2,64.6 L55.2,67.2 L56.8,68.2 L56.4,72.4 L60.6,72.4 L59.6,71.0 L60.8,68.6 L63.0,68.8 L65.2,72.4 L69.4,72.4 L67.8,67.6 L68.6,64.8 L71.2,61.6 L74.0,58.2 L74.4,58.4 L76.6,64.2 L80.8,57.4 L82.6,56.0 C84.8,55.2 85.4,53.2 84.2,51.6 L83.4,49.4 L84.4,48.8 L83.6,46.6 L84.6,45.2 L83.8,43.8 L84.8,43.8 L82.8,40.8 C79.4,37.6 75.2,36.8 72.4,38.4 L72.2,35.8 C69.2,32.8 65.2,31.9 60.4,32.2 C58.2,32.2 55.6,32.7 53.4,33.6 L43.4,37.8 L29.0,43.4 Z M74.4,44.0 C76.6,44.2 78.6,42.6 78.4,39.4 C79.8,40.2 80.5,42.2 79.6,44.0 C78.6,45.8 76.0,46.0 74.2,44.6 Z" />
+    </group>
+</vector>

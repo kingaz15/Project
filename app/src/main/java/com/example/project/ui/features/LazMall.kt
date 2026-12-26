@@ -46,8 +46,6 @@ import com.example.project.ui.components.ProductCard
 import com.example.project.ui.components.ProductDetailSheet
 import kotlinx.coroutines.launch
 
-private val ScreenBackground = Color(0xFFF5F5F5)
-
 /** Danh sách danh mục hiển thị trên thanh chip (code -> tiêu đề). */
 val LazMallCollectionTabs: List<Pair<String, String>> = listOf(
     CollectionCode.LAZMALL to "LazMall",
@@ -102,7 +100,7 @@ fun LazMallScreen(
     }
 
     Scaffold(
-        containerColor = ScreenBackground,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             EcomTopBar(
@@ -185,13 +183,13 @@ fun LazMallScreen(
                             Icon(
                                 imageVector = Icons.Default.Inventory2,
                                 contentDescription = null,
-                                tint = Color.LightGray,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(64.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "No products in this category",
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -258,7 +256,8 @@ private fun CollectionChipsRow(
         }
     }
 
-    Surface(color = Color.White, shadowElevation = 1.dp) {
+    val unselectedChipBg = MaterialTheme.colorScheme.surfaceVariant
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -274,12 +273,12 @@ private fun CollectionChipsRow(
                             if (selected) {
                                 Brush.horizontalGradient(listOf(EcomOrange, EcomOrangeLight))
                             } else {
-                                Brush.horizontalGradient(listOf(Color.White, Color.White))
+                                Brush.horizontalGradient(listOf(unselectedChipBg, unselectedChipBg))
                             }
                         )
                         .border(
                             width = 1.dp,
-                            color = if (selected) Color.Transparent else Color(0xFFE0E0E0),
+                            color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
                             shape = RoundedCornerShape(50)
                         )
                         .clickable(enabled = enabled) { onSelected(code) }
@@ -287,7 +286,7 @@ private fun CollectionChipsRow(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color.White else Color(0xFF444444),
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -333,7 +332,7 @@ fun LazMallListProduct(
                     text = "${products.size} products",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF222222)
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
         }

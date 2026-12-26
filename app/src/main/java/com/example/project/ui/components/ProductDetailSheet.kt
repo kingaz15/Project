@@ -87,7 +87,7 @@ fun ProductDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -127,7 +127,7 @@ fun ProductDetailSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = formatVnd(originalPrice),
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 textDecoration = TextDecoration.LineThrough
                             )
@@ -141,7 +141,7 @@ fun ProductDetailSheet(
                             Text(
                                 text = "Price depends on the selected option",
                                 fontSize = 11.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -156,18 +156,18 @@ fun ProductDetailSheet(
                             Text(
                                 text = String.format(Locale.US, "%.1f", product.displayRating()),
                                 fontSize = 12.sp,
-                                color = Color(0xFF555555)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = "  ·  Sold ${formatSoldCount(product.displaySoldCount())}",
                                 fontSize = 12.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
                             text = if (inStock) "In stock: ${product.stockQuantity}" else "Out of stock",
                             fontSize = 12.sp,
-                            color = if (inStock) Color.Gray else MaterialTheme.colorScheme.error
+                            color = if (inStock) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -178,7 +178,7 @@ fun ProductDetailSheet(
                     text = resolvedName,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF222222),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -188,7 +188,7 @@ fun ProductDetailSheet(
                     Text(
                         text = description,
                         fontSize = 13.sp,
-                        color = Color(0xFF666666),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -239,7 +239,7 @@ fun ProductDetailSheet(
                                             Text(
                                                 text = formatVnd(optionPrice),
                                                 fontSize = 10.sp,
-                                                color = if (selected) EcomOrange else Color.Gray
+                                                color = if (selected) EcomOrange else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -264,8 +264,8 @@ fun ProductDetailSheet(
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE0E0E0))
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
@@ -310,7 +310,7 @@ fun ProductDetailSheet(
                     Text(
                         text = if (quantity > 1) "Total ($quantity items)" else "Total",
                         fontSize = 13.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
@@ -328,7 +328,7 @@ fun ProductDetailSheet(
                         onClick = { validatedLabel()?.let { onAddToCart(quantity, it) } },
                         enabled = inStock,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (inStock) EcomOrange else Color(0xFFE0E0E0)),
+                        border = BorderStroke(1.dp, if (inStock) EcomOrange else MaterialTheme.colorScheme.outline),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = EcomOrange),
                         modifier = Modifier
                             .weight(1f)

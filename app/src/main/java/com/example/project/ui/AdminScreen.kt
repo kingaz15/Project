@@ -238,7 +238,7 @@ fun AdminDashboardContent(
     }
 
     Scaffold(
-        containerColor = Color(0xFFF5F5F5),
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -292,7 +292,7 @@ fun AdminDashboardContent(
         ) {
             PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = EcomOrange,
                 edgePadding = 8.dp
             ) {
@@ -673,7 +673,7 @@ private fun AdminVendorsTab(
                 val effRate = (profile.commissionRate ?: defaultCommissionRate) * 100.0
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -694,7 +694,7 @@ private fun AdminVendorsTab(
                         Text(
                             text = "Owner: ${item.account.fullName} (@${item.account.username}) · ${item.account.email}",
                             fontSize = 12.sp,
-                            color = NeutralGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = "Commission: ${String.format(Locale.US, "%.1f", effRate)}%${if (profile.commissionRate == null) " (default)" else " (custom)"}",
@@ -702,7 +702,7 @@ private fun AdminVendorsTab(
                             color = StatusBlue
                         )
                         if (profile.description.isNotBlank()) {
-                            Text(text = profile.description, fontSize = 12.sp, color = Color.Gray, maxLines = 2)
+                            Text(text = profile.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
                         if (profile.rejectionReason.isNotBlank()) {
                             Text(text = "Note: ${profile.rejectionReason}", fontSize = 12.sp, color = StatusRed)
@@ -806,7 +806,7 @@ private fun AdminModerationTab(
                 val shopName = product.vendorId?.let { shopNamesByVendorId[it] } ?: "Unassigned Shop"
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -822,7 +822,7 @@ private fun AdminModerationTab(
                                 Text(
                                     text = "$shopName · ${formatVnd(product.Price)} · Stock ${product.stockQuantity}",
                                     fontSize = 12.sp,
-                                    color = NeutralGray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 val modColor = when (product.moderationStatus) {
@@ -892,7 +892,7 @@ private fun AdminPayoutsTab(
         items(withdrawals, key = { it.id }) { item ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -917,8 +917,8 @@ private fun AdminPayoutsTab(
                         StatusBadge(text = item.status, color = color)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = "Bank: ${item.bankInfo}", fontSize = 12.sp, color = NeutralGray)
-                    Text(text = "Requested: ${formatTimestamp(item.createdAt)}", fontSize = 11.sp, color = Color.Gray)
+                    Text(text = "Bank: ${item.bankInfo}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = "Requested: ${formatTimestamp(item.createdAt)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (item.adminNote.isNotBlank()) {
                         Text(text = "Decision note: ${item.adminNote}", fontSize = 12.sp, color = StatusBlue)
                     }
@@ -971,7 +971,7 @@ private fun AdminDisputesTab(
         items(disputes, key = { it.id }) { dispute ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -998,11 +998,11 @@ private fun AdminDisputesTab(
                     Text(
                         text = "Buyer: ${dispute.buyerName} vs Shop: ${dispute.vendorShopName.ifBlank { "N/A" }}",
                         fontSize = 12.sp,
-                        color = NeutralGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = dispute.description, fontSize = 13.sp)
-                    Text(text = "Opened: ${formatTimestamp(dispute.createdAt)}", fontSize = 11.sp, color = Color.Gray)
+                    Text(text = "Opened: ${formatTimestamp(dispute.createdAt)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     if (dispute.adminDecisionNote.isNotBlank()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
@@ -1079,7 +1079,7 @@ private fun AdminAccountsTab(
             val isSelf = account.id == currentAdminId
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1089,7 +1089,7 @@ private fun AdminAccountsTab(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
-                            Text(text = account.email, fontSize = 12.sp, color = NeutralGray)
+                            Text(text = account.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         val roleColor = when (account.role) {
                             AccountRole.ADMIN -> StatusPurple
@@ -1162,7 +1162,7 @@ private fun AdminPlatformVouchersTab(
         items(vouchers, key = { it.id }) { voucher ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
                     modifier = Modifier
@@ -1185,7 +1185,7 @@ private fun AdminPlatformVouchersTab(
                         Text(
                             text = "Min order: ${formatVnd(voucher.minOrderAmount)} · Used: ${voucher.usedCount}/${voucher.usageLimit}",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
@@ -1276,7 +1276,7 @@ private fun ReasonInputDialog(
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = message, fontSize = 13.sp, color = NeutralGray)
+                Text(text = message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it; error = null },

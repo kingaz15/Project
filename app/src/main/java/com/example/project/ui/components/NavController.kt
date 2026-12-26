@@ -38,7 +38,10 @@ import com.example.project.viewModel.WishlistViewModel
  * and role-specific dashboards (`vendor`, `admin`).
  */
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    isDarkTheme: Boolean = false,
+    onToggleDarkMode: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val accountViewModel: AccountViewModel = viewModel()
     val productViewModel: ProductViewModel = viewModel()
@@ -139,6 +142,8 @@ fun AppNavigation() {
                 currentUserName = currentAccount?.fullName,
                 isAdmin = isAdmin,
                 isVendor = isVendor,
+                isDarkTheme = isDarkTheme,
+                onToggleDarkMode = onToggleDarkMode,
                 cartCount = cartCount,
                 snackbarMessage = cartMessage ?: wishlistMessage ?: homeInfoMessage,
                 onSnackbarShown = clearAllMessages,

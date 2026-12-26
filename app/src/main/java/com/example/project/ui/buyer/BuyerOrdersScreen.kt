@@ -158,7 +158,7 @@ fun BuyerOrdersContent(
     }
 
     Scaffold(
-        containerColor = Color(0xFFF5F5F5),
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -204,7 +204,7 @@ fun BuyerOrdersContent(
         ) {
             PrimaryTabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = EcomOrange
             ) {
                 Tab(
@@ -304,13 +304,13 @@ private fun BuyerOrdersList(
 
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = shopName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text(text = order.orderCode, fontSize = 11.sp, color = Color.Gray)
+                            Text(text = order.orderCode, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         StatusBadge(text = order.status, color = buyerOrderStatusColor(order.status))
                     }
@@ -339,7 +339,7 @@ private fun BuyerOrdersList(
                         Text(
                             text = formatTimestamp(order.createdAt),
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -428,7 +428,7 @@ private fun BuyerChatThreadsList(
                     .fillMaxWidth()
                     .clickable { onOpenThread(thread) },
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -450,11 +450,15 @@ private fun BuyerChatThreadsList(
                         Text(
                             text = thread.lastMessage,
                             fontSize = 13.sp,
-                            color = NeutralGray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(text = formatTimestamp(thread.lastTimestamp), fontSize = 11.sp, color = Color.Gray)
+                        Text(
+                            text = formatTimestamp(thread.lastTimestamp),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (thread.unreadCount > 0) {
                         StatusBadge(text = "${thread.unreadCount} new", color = EcomOrange)
@@ -482,7 +486,7 @@ private fun OpenDisputeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Order: ${order.orderCode}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(text = "Select reason:", fontSize = 12.sp, color = NeutralGray)
+                Text(text = "Select reason:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         DisputeReason.DEFECTIVE_ITEM to "Defective",

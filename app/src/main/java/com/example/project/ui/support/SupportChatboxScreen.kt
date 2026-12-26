@@ -42,6 +42,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -76,9 +77,6 @@ import com.example.project.model.QuickReplyChip
 import com.example.project.ui.components.EcomOrange
 import com.example.project.viewModel.SupportChatboxUiState
 import com.example.project.viewModel.SupportChatboxViewModel
-
-private val ChatBackground = Color(0xFFF5F5F5)
-private val BotBubbleBorder = Color(0xFFE6E6E6)
 
 /**
  * 24/7 Customer Support Chatbox screen powered by Level 2 Hybrid Vector RAG and offline fallback.
@@ -125,7 +123,7 @@ fun SupportChatboxScreen(
     }
 
     Scaffold(
-        containerColor = ChatBackground,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -238,7 +236,7 @@ fun SupportChatboxScreen(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White),
+                        .background(MaterialTheme.colorScheme.surface),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -257,8 +255,8 @@ fun SupportChatboxScreen(
                                 )
                             },
                             colors = AssistChipDefaults.assistChipColors(
-                                containerColor = Color(0xFFFFF3EE),
-                                labelColor = EcomOrange
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
                             ),
                             border = BorderStroke(1.dp, EcomOrange.copy(alpha = 0.35f))
                         )
@@ -266,12 +264,12 @@ fun SupportChatboxScreen(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFEAEAEA))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -290,7 +288,7 @@ fun SupportChatboxScreen(
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = EcomOrange,
-                        unfocusedBorderColor = Color(0xFFD5D5D5),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                         cursorColor = EcomOrange
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -303,8 +301,8 @@ fun SupportChatboxScreen(
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = EcomOrange,
                         contentColor = Color.White,
-                        disabledContainerColor = Color(0xFFE0E0E0),
-                        disabledContentColor = Color.Gray
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -356,20 +354,20 @@ private fun ChatMessageBubble(
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
         ) {
             Surface(
-                color = if (isUser) EcomOrange else Color.White,
+                color = if (isUser) EcomOrange else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(
                     topStart = 16.dp,
                     topEnd = 16.dp,
                     bottomStart = if (isUser) 16.dp else 4.dp,
                     bottomEnd = if (isUser) 4.dp else 16.dp
                 ),
-                border = if (isUser) null else BorderStroke(1.dp, BotBubbleBorder),
+                border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = if (isUser) 1.dp else 0.dp
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(
                         text = message.content,
-                        color = if (isUser) Color.White else Color(0xFF222222),
+                        color = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
@@ -418,7 +416,7 @@ private fun ChatMessageBubble(
                         "Offline Assistant"
                     },
                     fontSize = 10.sp,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 6.dp, top = 3.dp)
                 )
             }
@@ -433,9 +431,9 @@ private fun TypingIndicatorBubble() {
         horizontalArrangement = Arrangement.Start
     ) {
         Surface(
-            color = Color.White,
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, BotBubbleBorder)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -450,7 +448,7 @@ private fun TypingIndicatorBubble() {
                 Text(
                     text = "Support is typing...",
                     fontSize = 13.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

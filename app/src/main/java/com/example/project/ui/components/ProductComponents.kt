@@ -56,7 +56,7 @@ fun ProductCard(
 
     Card(
         shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -123,7 +123,7 @@ fun ProductCard(
                 Text(
                     text = product.displayName(),
                     fontSize = 13.sp,
-                    color = Color(0xFF222222),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.heightIn(min = 36.dp)
@@ -140,7 +140,7 @@ fun ProductCard(
                 )
                 Text(
                     text = formatVnd(product.displayOriginalPrice()),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp,
                     textDecoration = TextDecoration.LineThrough,
                     maxLines = 1
@@ -159,13 +159,13 @@ fun ProductCard(
                     Text(
                         text = String.format(Locale.US, "%.1f", product.displayRating()),
                         fontSize = 11.sp,
-                        color = Color(0xFF555555)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = "Sold ${formatSoldCount(product.displaySoldCount())}",
                         fontSize = 11.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -186,7 +186,7 @@ fun FavoriteButton(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.88f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
