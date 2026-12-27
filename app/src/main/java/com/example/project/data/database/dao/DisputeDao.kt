@@ -29,7 +29,7 @@ class DisputeDao(private val dbHelper: SQLiteOpenHelper) {
     /**
      * Opens a new dispute for [orderId] owned by [buyerId] and immediately holds escrow funds.
      * Returns row ID, `-1L` if order/input invalid, `-2L` if order already cancelled/refunded,
-     * or `-3L` if a dispute already exists for this order.
+     * `-3L` if a dispute already exists for this order, or `-4L` if buyer already confirmed receipt.
      */
     fun createDispute(
         orderId: Int,
@@ -43,9 +43,10 @@ class DisputeDao(private val dbHelper: SQLiteOpenHelper) {
             dbHelper.writableDatabase.inTransaction { db ->
                 var vendorId: Int? = null
                 var orderStatus = ""
+                var settlementStatus = ""
                 db.rawQuery(
                     """
-                    SELECT ${OrdersTable.COL_VENDOR_ID}, ${OrdersTable.COL_STATUS}
+                    SELECT ${OrdersTable.COL_VENDOR_ID}, ${OrdersTable.COL_STATUS}, ${OrdersTable.COL_SETTLEMENT_STATUS}
                     FROM ${OrdersTable.TABLE}
                     WHERE ${OrdersTable.COL_ID} = ? AND ${OrdersTable.COL_ACCOUNT_ID} = ?
                     LIMIT 1
@@ -55,10 +56,14 @@ class DisputeDao(private val dbHelper: SQLiteOpenHelper) {
                     if (!cursor.moveToFirst()) return@inTransaction -1L
                     vendorId = if (cursor.isNull(0)) null else cursor.getInt(0)
                     orderStatus = cursor.getString(1)
+                    settlementStatus = cursor.getString(2)
                 }
 
                 if (orderStatus == OrderStatus.CANCELLED || orderStatus == OrderStatus.REFUNDED) {
                     return@inTransaction -2L
+                }
+                if (settlementStatus == SettlementStatus.RELEASED) {
+                    return@inTransaction -4L
                 }
 
                 val values = ContentValues().apply {

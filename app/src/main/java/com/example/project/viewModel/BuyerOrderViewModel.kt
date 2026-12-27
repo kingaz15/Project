@@ -112,6 +112,31 @@ class BuyerOrderViewModel(
         }
     }
 
+    /** Confirms delivery receipt for [orderId] and releases escrow funds to the vendor. */
+    fun confirmOrderReceived(buyerId: Int, orderId: Int) {
+        viewModelScope.launch {
+            try {
+                val confirmed = withContext(Dispatchers.IO) {
+                    orderRepository.confirmOrderReceived(orderId, buyerId)
+                }
+                _uiState.update {
+                    it.copy(
+                        snackbarMessage = if (confirmed) {
+                            "Receipt confirmed! Funds have been released to the shop."
+                        } else {
+                            "Cannot confirm receipt for this order"
+                        }
+                    )
+                }
+                if (confirmed) loadBuyerData(buyerId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+            }
+        }
+    }
+
     /** Submits a buyer complaint for [orderId] and places order funds on escrow hold pending admin review. */
     fun submitDispute(buyerId: Int, orderId: Int, reason: String, description: String) {
         viewModelScope.launch {
@@ -121,6 +146,7 @@ class BuyerOrderViewModel(
                 }
                 val msg = when {
                     result > 0L -> "Dispute submitted! Platform Admin will review and arbitrate."
+                    result == -4L -> "Cannot open dispute after confirming order receipt"
                     result == -3L -> "A dispute already exists for this order"
                     result == -2L -> "Cannot open dispute for cancelled or refunded orders"
                     else -> "Please provide complete dispute details"
