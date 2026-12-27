@@ -364,7 +364,7 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
 
     /**
      * Transitions an order to [newStatus] and synchronizes its escrow settlement state:
-     * - DELIVERED releases funds to the vendor unless an OPEN dispute is blocking payout.
+     * - DELIVERED keeps funds HELD in escrow until the buyer explicitly confirms receipt.
      * - CANCELLED or REFUNDED marks settlement REFUNDED and restores purchased stock across all variants.
      */
     fun updateOrderStatus(orderId: Int, newStatus: String): Boolean {
@@ -386,17 +386,7 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                 return@inTransaction false
             }
 
-            val hasOpenDispute = db.rawQuery(
-                """
-                SELECT 1 FROM ${DisputesTable.TABLE}
-                WHERE ${DisputesTable.COL_ORDER_ID} = ? AND ${DisputesTable.COL_STATUS} = ?
-                LIMIT 1
-                """.trimIndent(),
-                arrayOf(orderId.toString(), DisputeStatus.OPEN)
-            ).use { cursor -> cursor.moveToFirst() }
-
             val newSettlement = when (newStatus) {
-                OrderStatus.DELIVERED -> if (hasOpenDispute) SettlementStatus.HELD else SettlementStatus.RELEASED
                 OrderStatus.CANCELLED, OrderStatus.REFUNDED -> SettlementStatus.REFUNDED
                 else -> SettlementStatus.HELD
             }
@@ -417,6 +407,62 @@ class OrderDao(private val dbHelper: SQLiteOpenHelper) {
                 restoreOrderItemsStock(db, orderId)
             }
             updated
+        }
+    }
+
+    /**
+     * Confirms receipt of a [OrderStatus.DELIVERED] order on behalf of [buyerId] and releases
+     * escrow funds (`HELD` -> `RELEASED`) so the vendor can withdraw earnings.
+     * Fails if the order does not belong to [buyerId], is not yet delivered, is already settled,
+     * or has an active [DisputeStatus.OPEN] dispute.
+     */
+    fun confirmOrderReceived(orderId: Int, buyerId: Int): Boolean {
+        if (orderId <= 0 || buyerId <= 0) return false
+
+        return dbHelper.writableDatabase.inTransaction { db ->
+            var status = ""
+            var settlementStatus = ""
+            db.rawQuery(
+                """
+                SELECT ${OrdersTable.COL_STATUS}, ${OrdersTable.COL_SETTLEMENT_STATUS}
+                FROM ${OrdersTable.TABLE}
+                WHERE ${OrdersTable.COL_ID} = ? AND ${OrdersTable.COL_ACCOUNT_ID} = ?
+                LIMIT 1
+                """.trimIndent(),
+                arrayOf(orderId.toString(), buyerId.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return@inTransaction false
+                status = cursor.getString(0)
+                settlementStatus = cursor.getString(1)
+            }
+
+            if (status != OrderStatus.DELIVERED || settlementStatus != SettlementStatus.HELD) {
+                return@inTransaction false
+            }
+
+            val hasOpenDispute = db.rawQuery(
+                """
+                SELECT 1 FROM ${DisputesTable.TABLE}
+                WHERE ${DisputesTable.COL_ORDER_ID} = ? AND ${DisputesTable.COL_STATUS} = ?
+                LIMIT 1
+                """.trimIndent(),
+                arrayOf(orderId.toString(), DisputeStatus.OPEN)
+            ).use { cursor -> cursor.moveToFirst() }
+
+            if (hasOpenDispute) {
+                return@inTransaction false
+            }
+
+            val values = ContentValues().apply {
+                put(OrdersTable.COL_SETTLEMENT_STATUS, SettlementStatus.RELEASED)
+                put(OrdersTable.COL_UPDATED_AT, System.currentTimeMillis())
+            }
+            db.update(
+                OrdersTable.TABLE,
+                values,
+                "${OrdersTable.COL_ID} = ? AND ${OrdersTable.COL_ACCOUNT_ID} = ? AND ${OrdersTable.COL_SETTLEMENT_STATUS} = ?",
+                arrayOf(orderId.toString(), buyerId.toString(), SettlementStatus.HELD)
+            ) > 0
         }
     }
 
